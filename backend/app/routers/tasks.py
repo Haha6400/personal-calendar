@@ -3,12 +3,12 @@ import uuid
 from datetime import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Task, User
-from ..schemas import TaskIn, TaskOut, TaskPatch
+from ..models import Category, Task, User
+from ..schemas import BulkIn, BulkOut, TaskIn, TaskOut, TaskPatch
 from ..security import current_user
 from .categories import get_own_category
 
@@ -83,6 +83,42 @@ def create_task(body: TaskIn, user: User = Depends(current_user), db: Session = 
     db.commit()
     db.refresh(task)
     return task
+
+
+@router.post("/bulk", response_model=BulkOut, status_code=status.HTTP_201_CREATED)
+def create_tasks(body: BulkIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Creates several tasks at once (the import), with an optional new category for all of them:
+    everything, or nothing when one task is invalid."""
+    category = None
+    if body.new_category is not None:
+        last = db.scalar(select(func.max(Category.position)).where(Category.user_id == user.id))
+        category = Category(user_id=user.id, name=body.new_category.name.strip(), color=body.new_category.color,
+                            position=(last or 0) + 1)
+        db.add(category)
+        db.flush()   # gives it an id
+    checked: set = set()
+    tasks = []
+    for i, item in enumerate(body.tasks, 1):
+        try:
+            _check_when(item.year, item.month, item.week, item.day, item.start_time, item.end_time)
+        except HTTPException as e:
+            raise _invalid(f"Việc thứ {i}: {e.detail}") from None
+        if category is not None:
+            item.category_id = category.id
+        elif item.category_id is not None and item.category_id not in checked:
+            get_own_category(db, user, item.category_id)
+            checked.add(item.category_id)
+        task = Task(user_id=user.id, **_clean_extras(item.model_dump()))
+        task.done = task.status == "done"
+        task.text = task.text.strip()
+        tasks.append(task)
+    db.add_all(tasks)
+    db.commit()
+    for task in tasks:
+        db.refresh(task)
+    if category is not None:
+        db.refresh(category)
+    return {"category": category, "tasks": tasks}
 
 
 # Declared before "/{task_id}" so "completed" is not parsed as an id.

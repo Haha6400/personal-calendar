@@ -211,8 +211,13 @@ const byDayOrder = (a, b) => (a.start ? toMin(a.start) : -1) - (b.start ? toMin(
 function showAuth() {
   user = null;
   state = { cats: [], tasks: {} };
+  chat = { messages: [], busy: false };
+  $("chat").hidden = true;
+  $("sidebar").classList.remove("chatting");
+  $("railChat").setAttribute("aria-expanded", "false");
   closeDialog();
   closeDetail();
+  if (!$("importDlg").hidden) closeImport();
   $("accountMenu").hidden = true;
   $("auth").hidden = false;
   setAuthMode(authMode);
@@ -811,9 +816,7 @@ async function addCat() {
   if (!user) return;   // nothing is loaded yet: the colours in use are unknown
   const name = prompt("Tên danh mục mới:");
   if (!name || !name.trim()) return;
-  const used = new Set(state.cats.map((c) => c.color.toLowerCase()));
-  const color = PALETTE.find((p) => !used.has(p)) || PALETTE[state.cats.length % PALETTE.length];
-  state.cats.push(await api("/categories", { method: "POST", body: { name: name.trim(), color } }));
+  state.cats.push(await api("/categories", { method: "POST", body: { name: name.trim(), color: freeColor() } }));
   renderAll();
 }
 
@@ -1229,6 +1232,7 @@ function svgX() {
 
 function renderAll() {
   renderMain();
+  renderChat();
   renderSide();
   renderCats();
   renderDialog();
@@ -1244,8 +1248,9 @@ function toggleSide() {
 }
 $("menuBtn").onclick = toggleSide;
 $("railToggle").onclick = toggleSide;
-$("todayBtn").onclick = () => { cursor = startOfDay(new Date()); renderViewMenu(); renderMain(); };
-$("todayTile").onclick = () => $("todayBtn").click();
+function goToday() { cursor = startOfDay(new Date()); renderViewMenu(); renderMain(); }
+$("todayTile").onclick = goToday;
+$("importBtn").onclick = () => openImport();
 $("railCreate").onclick = () => openCreate();
 $("topCreate").onclick = () => openCreate();
 $("shortcutsBtn").onclick = (e) => {
@@ -1326,16 +1331,410 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeDialog();
     return;
   }
+  if (!$("importDlg").hidden) {
+    if (e.key === "Escape" && imp?.editing) { imp.editing = null; renderImport(); }
+    else if (e.key === "Escape") closeImport();
+    return;
+  }
+  if (e.key === "Escape" && !$("chat").hidden) return toggleChat(false);
   const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable;
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "ArrowLeft") shift(-1);
   if (e.key === "ArrowRight") shift(1);
   if (e.key === "Escape") { toggleViewMenu(false); $("shortcutsPop").hidden = true; }
   if (e.key === "n") { e.preventDefault(); openCreate(); return; }
-  if (e.key === "t") $("todayBtn").click();
+  if (e.key === "i") { e.preventDefault(); toggleChat(); return; }
+  if (e.key === "t") goToday();
   const v = VIEWS.find((x) => x.key === e.key);
   if (v) setView(v.id);
 });
+
+// ---------- Import ----------
+// A spreadsheet (Excel / CSV upload or a Google Sheets link) goes to the server, Gemini pulls out the
+// activities; the user reviews them here, then they are created at once and the week of the first one shows.
+let imp = null;   // { trip, items: [{ name, date, start, end, location, cost, note, on }], seq }
+
+const localISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseISO = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+
+function openImport() {
+  if (!user) return;
+  imp = null;
+  $("impFile").value = "";
+  $("impUrl").value = "";
+  importStep("pick");
+  $("importDlg").hidden = false;
+}
+
+function closeImport() {
+  dropFocusIn("importDlg");
+  if (imp) imp.seq = -1;   // a reply still on its way is dropped
+  imp = null;
+  $("importDlg").hidden = true;
+}
+
+function importStep(step) {
+  $("impPick").hidden = step !== "pick";
+  $("impBusy").hidden = step !== "busy";
+  $("impReview").hidden = step !== "review";
+}
+
+let importSeq = 0;
+async function readSheet({ file, url }) {
+  const form = new FormData();
+  if (file) form.append("file", file);
+  else form.append("url", url);
+  form.append("today", localISO(new Date()));
+  const seq = ++importSeq;
+  imp = { seq };
+  $("impBusyText").textContent = `Gemini đang đọc ${file ? `“${file.name}”` : "sheet"}…`;
+  importStep("busy");
+  try {
+    const res = await fetch("/api/import/parse", { method: "POST", credentials: "same-origin", body: form });
+    const data = await res.json().catch(() => null);
+    if (imp?.seq !== seq) return;   // closed or restarted meanwhile
+    if (!res.ok) {
+      if (res.status === 401) { closeImport(); return showAuth(); }
+      const d = data?.detail;
+      throw new Error(typeof d === "string" ? d : "Không đọc được sheet");
+    }
+    if (!data.items.length) throw new Error("Không tìm thấy hoạt động nào có ngày trong sheet");
+    startReview(data, seq);
+    importStep("review");
+  } catch (e) {
+    if (imp?.seq !== seq) return;
+    importStep("pick");
+    toast(e.message || "Không đọc được sheet");
+  }
+}
+
+function importWhen(x) {
+  const d = parseISO(x.date);
+  const day = `${WD_SHORT[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  const time = x.start ? (x.end ? `${x.start} – ${x.end}` : x.start) : "Cả ngày";
+  return [day, time];
+}
+
+const NEW_CAT = "__new";
+// a colour no category uses yet
+function freeColor() {
+  const used = new Set(state.cats.map((c) => c.color.toLowerCase()));
+  return PALETTE.find((p) => !used.has(p)) || PALETTE[state.cats.length % PALETTE.length];
+}
+
+// first render of a result: a new category named by Gemini, or the existing one with that name
+function startReview(data, seq) {
+  const same = state.cats.find((c) => c.name.trim().toLowerCase() === data.category.trim().toLowerCase());
+  imp = { seq, trip: data.trip, skipped: data.skipped, truncated: data.truncated, editing: null,
+    items: data.items.map((x) => ({ ...x, on: true })),
+    cat: same ? same.id : NEW_CAT, catName: data.category, catColor: freeColor() };
+  $("impCatName").value = imp.catName;
+  renderImport();
+}
+
+function renderImport() {
+  const items = imp.items, chosen = items.filter((x) => x.on).length;
+  $("impTitle").textContent = imp.trip || "Import lịch trình";
+  $("impCount").textContent = `Đã chọn ${chosen}/${items.length} việc`;
+  $("impAll").checked = chosen === items.length;
+  $("impAll").indeterminate = chosen > 0 && chosen < items.length;
+  $("impSave").textContent = chosen ? `Thêm ${chosen} việc vào lịch` : "Thêm vào lịch";
+  $("impSave").disabled = !chosen;
+
+  $("impCat").replaceChildren(
+    el("option", { value: NEW_CAT }, "＋ Tạo danh mục mới"),
+    ...state.cats.map((c) => el("option", { value: c.id }, c.name)),
+    el("option", { value: "" }, "Không danh mục"));
+  $("impCat").value = imp.cat;
+  $("impCatNew").hidden = imp.cat !== NEW_CAT;
+  $("impCatDot").style.background = imp.catColor;
+
+  const warn = [];
+  if (imp.skipped) warn.push(`Bỏ qua ${imp.skipped} mục không rõ ngày.`);
+  if (imp.truncated) warn.push("Sheet dài nên chỉ phần đầu được đọc.");
+  $("impWarn").hidden = !warn.length;
+  $("impWarn").textContent = warn.join(" ");
+
+  let lastDate = null;
+  $("impList").replaceChildren(...items.flatMap((x, i) => {
+    const head = x.date !== lastDate ? el("div", { class: "imp-day" }, importWhen(x)[0]) : null;
+    lastDate = x.date;
+    return [head, imp.editing?.i === i ? importEditor(imp.editing.draft) : importRow(x, i)].filter(Boolean);
+  }));
+  $("impList").querySelector(".imp-edit [data-focus]")?.focus();
+}
+
+function importRow(x, i) {
+  const meta = [x.location && `📍 ${x.location}`, x.cost && `💰 ${x.cost}`].filter(Boolean).join("   ");
+  return el("div", { class: "imp-item" + (x.on ? "" : " off") },
+    el("input", { type: "checkbox", checked: x.on, "aria-label": "Chọn việc này",
+      onchange: (e) => { x.on = e.target.checked; renderImport(); } }),
+    el("span", { class: "imp-time" }, importWhen(x)[1]),
+    el("div", { class: "imp-body", onclick: () => editImportItem(i) },
+      el("div", { class: "imp-name" }, x.name),
+      meta ? el("div", { class: "imp-meta" }, meta) : null,
+      x.note ? el("div", { class: "imp-note" }, x.note) : null),
+    el("button", { type: "button", class: "icon-btn sm imp-pen", title: "Sửa", "aria-label": "Sửa việc này",
+      onclick: () => editImportItem(i) }, "✏️"));
+}
+
+// all fields of one item; "Xong" keeps the changes, "Huỷ" drops them
+function importEditor(d) {
+  const field = (label, key, attrs = {}) => el("label", { class: "imp-field" + (attrs.wide ? " wide" : "") }, label,
+    el(attrs.tag || "input", { type: attrs.type || "text", value: d[key] ?? "", maxlength: attrs.max, rows: attrs.rows,
+      "data-focus": attrs.focus, oninput: (e) => { d[key] = e.target.value; } }, attrs.tag ? d[key] ?? "" : null));
+  return el("form", { class: "imp-edit", onsubmit: (e) => { e.preventDefault(); finishImportEdit(); } },
+    field("Tên việc", "name", { max: 500, wide: true, focus: true }),
+    field("Ngày", "date", { type: "date" }),
+    field("Bắt đầu", "start", { type: "time" }),
+    field("Kết thúc", "end", { type: "time" }),
+    field("Địa điểm", "location", { max: 200, wide: true }),
+    field("Chi phí", "cost", { max: 100, wide: true }),
+    field("Ghi chú", "note", { tag: "textarea", rows: 3, max: 4000, wide: true }),
+    el("div", { class: "imp-edit-foot" },
+      el("button", { type: "button", class: "text-btn", onclick: () => { imp.editing = null; renderImport(); } }, "Huỷ"),
+      el("button", { type: "submit", class: "primary-btn sm" }, "Xong")));
+}
+
+function editImportItem(i) {
+  if (imp.editing && !finishImportEdit()) return;
+  imp.editing = { i, draft: { ...imp.items[i] } };
+  renderImport();
+}
+
+// checks and keeps the open editor's changes; false when something is wrong (the editor stays open)
+function finishImportEdit() {
+  const { i, draft: d } = imp.editing;
+  const clean = (v) => (v || "").trim() || null;
+  const x = { ...d, name: (d.name || "").trim(), start: clean(d.start), end: clean(d.end),
+    location: clean(d.location), cost: clean(d.cost), note: clean(d.note) };
+  if (!x.name) return toast("Tên việc không được trống"), false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(x.date || "")) return toast("Hãy chọn ngày"), false;
+  if (x.end && !x.start) return toast("Cần có giờ bắt đầu"), false;
+  if (x.start && x.end && x.end <= x.start) return toast("Giờ kết thúc phải sau giờ bắt đầu"), false;
+  imp.items[i] = x;
+  imp.editing = null;
+  imp.items.sort((a, b) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")));   // the date may have changed
+  renderImport();
+  return true;
+}
+
+// cost and note both go to the task's note
+const importNote = (x) => [x.cost && `Chi phí: ${x.cost}`, x.note].filter(Boolean).join("\n") || null;
+
+async function saveImport() {
+  if (imp.editing && !finishImportEdit()) return;
+  const chosen = imp.items.filter((x) => x.on);
+  if (!chosen.length) return toast("Chưa chọn việc nào");
+  const newCat = imp.cat === NEW_CAT;
+  const catName = $("impCatName").value.trim();
+  if (newCat && !catName) return toast("Hãy đặt tên danh mục");
+  $("impSave").disabled = true;
+  try {
+    const res = await api("/tasks/bulk", {
+      method: "POST",
+      body: {
+        new_category: newCat ? { name: catName, color: imp.catColor } : null,
+        tasks: chosen.map((x) => {
+          const [year, month, day] = x.date.split("-").map(Number);
+          return { text: x.name, year, month, day, start_time: x.start, end_time: x.end,
+            location: x.location, note: importNote(x), category_id: newCat ? null : imp.cat || null };
+        }),
+      },
+    });
+    if (res.category) state.cats.push(res.category);
+    for (const t of res.tasks) putTask(fromApi(t));
+    const first = parseISO(chosen[0].date);
+    closeImport();
+    renderAll();
+    setView("week", first);
+    // scroll to the earliest imported time of that week, an hour before it
+    const wk = weekStart(first), starts = chosen
+      .filter((x) => x.start && parseISO(x.date) >= wk && parseISO(x.date) < addDays(wk, 7)).map((x) => toMin(x.start));
+    const body = $("mainView").querySelector(".tg-body");
+    if (body && starts.length) body.scrollTop = Math.max(0, (Math.floor(Math.min(...starts) / 60) - 1) * HOUR_PX);
+    toast(`Đã thêm ${res.tasks.length} việc` + (res.category ? ` vào danh mục “${res.category.name}”` : " vào lịch"));
+  } finally {
+    if (imp) $("impSave").disabled = false;
+  }
+}
+
+$("impCat").onchange = (e) => { imp.cat = e.target.value; renderImport(); };
+$("impCatName").oninput = (e) => { imp.catName = e.target.value; };
+$("impFile").onchange = (e) => { const f = e.target.files[0]; if (f) readSheet({ file: f }); };
+$("impUrlForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const url = $("impUrl").value.trim();
+  if (!url) return toast("Hãy dán link Google Sheets");
+  readSheet({ url });
+});
+for (const ev of ["dragenter", "dragover"]) $("impDrop").addEventListener(ev, (e) => { e.preventDefault(); $("impDrop").classList.add("drag"); });
+for (const ev of ["dragleave", "drop"]) $("impDrop").addEventListener(ev, () => $("impDrop").classList.remove("drag"));
+$("impDrop").addEventListener("drop", (e) => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (f) readSheet({ file: f });
+});
+$("impAll").onchange = (e) => { for (const x of imp.items) x.on = e.target.checked; renderImport(); };
+$("impBack").onclick = () => { imp = null; $("impFile").value = ""; $("impTitle").textContent = "Import lịch trình"; importStep("pick"); };
+$("impSave").onclick = () => run(saveImport);
+$("impClose").onclick = closeImport;
+$("importDlg").addEventListener("mousedown", (e) => { if (e.target === e.currentTarget) closeImport(); });
+
+// ---------- AI chat ----------
+// Questions about the user's own schedule. The server asks Gemini, which looks tasks up through
+// read-only tools; the reply streams back as server-sent events. Task names come as [[id|name]]
+// and become buttons that open the task's details.
+const CHAT_SUGGESTIONS = ["Hôm nay tôi có gì?", "Tuần này còn việc nào chưa xong?", "Thêm việc họp nhóm 3h chiều mai ở phòng A"];
+let chat = { messages: [], busy: false };   // messages: [{ role: "user" | "model", text, error? }]
+
+// [[id|name]] -> button, **x** -> bold; "- " lines -> a list. Built as DOM nodes, never as HTML.
+function chatInline(text) {
+  const out = [];
+  const re = /\[\[([0-9a-f-]{36})\|([^\]]+)\]\]|\*\*([^*]+)\*\*/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[1]) {
+      const t = findTask(m[1]);
+      out.push(t ? el("button", { class: "chat-task", style: `--c:${catById(t.cat).color}`, title: "Xem chi tiết", onclick: () => openDetail(t) }, m[2]) : el("b", {}, m[2]));
+    } else out.push(el("b", {}, m[3]));
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+function chatBody(text) {
+  const nodes = [];
+  let list = null;
+  for (const line of text.split("\n")) {
+    const item = /^\s*[-*•]\s+(.*)$/.exec(line);
+    if (item) {
+      if (!list) nodes.push(list = el("ul"));
+      list.append(el("li", {}, chatInline(item[1])));
+    } else {
+      list = null;
+      if (line.trim()) nodes.push(el("p", {}, chatInline(line)));
+    }
+  }
+  return nodes;
+}
+
+function renderChat() {
+  const log = $("chatLog");
+  if (!chat.messages.length) {
+    log.replaceChildren(el("div", { class: "chat-empty" },
+      el("p", {}, "Hỏi về lịch trình, hoặc nhờ mình thêm việc."),
+      CHAT_SUGGESTIONS.map((q) => el("button", { class: "chat-suggest", onclick: () => sendChat(q) }, q))));
+    return;
+  }
+  log.replaceChildren(...chat.messages.map((msg) => el("div", { class: `chat-msg ${msg.role}` + (msg.error && msg.role === "model" ? " error" : "") },
+    msg.role === "user" ? msg.text : msg.text ? chatBody(msg.text) : el("span", { class: "chat-typing" }, msg.status || "Đang nghĩ…"),
+    msg.added ? el("div", { class: "chat-added" }, `✓ Đã thêm ${msg.added} việc vào lịch`) : null)));
+  log.scrollTop = log.scrollHeight;
+}
+
+async function sendChat(text) {
+  text = text.trim();
+  if (!text || chat.busy || !user) return;
+  // failed turns (and the question that failed) are not sent again
+  const history = chat.messages.filter((m) => !m.error && m.text).map(({ role, text }) => ({ role, text }));
+  history.push({ role: "user", text });
+  const question = { role: "user", text };
+  chat.messages.push(question);
+  const reply = { role: "model", text: "" };
+  chat.messages.push(reply);
+  chat.busy = true;
+  $("chatSend").disabled = true;
+  renderChat();
+
+  const now = new Date();
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 90_000);   // never leave "Đang nghĩ…" forever
+  try {
+    const res = await fetch("/api/chat", {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, signal: abort.signal,
+      body: JSON.stringify({
+        messages: history.slice(-12),
+        today: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+        now: `${now.getHours()}:${pad(now.getMinutes())}`,
+      }),
+    });
+    if (!res.ok) {
+      const d = (await res.json().catch(() => null))?.detail;
+      if (res.status === 401) showAuth();
+      throw new Error(typeof d === "string" ? d : "Không gửi được câu hỏi");
+    }
+    // server-sent events: "data: {...}\n\n"
+    const reader = res.body.getReader(), decoder = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buf.indexOf("\n\n")) >= 0) {
+        const line = buf.slice(0, cut);
+        buf = buf.slice(cut + 2);
+        if (!line.startsWith("data: ")) continue;
+        const ev = JSON.parse(line.slice(6));
+        if (ev.type === "text") reply.text += ev.text;
+        else if (ev.type === "tool") reply.status = ev.name === "create_tasks" ? "Đang thêm việc…" : "Đang tra lịch…";
+        else if (ev.type === "created") {   // tasks the assistant added: on the calendar right away
+          for (const t of ev.tasks) putTask(fromApi(t));
+          reply.added = (reply.added || 0) + ev.tasks.length;
+          renderAll();
+        }
+        else if (ev.type === "error") throw new Error(ev.message);
+        renderChat();
+      }
+    }
+    if (!reply.text) reply.text = "Mình chưa có câu trả lời, bạn thử hỏi lại nhé.";
+  } catch (e) {
+    const msg = e.name === "AbortError" ? "Trợ lý trả lời quá lâu, bạn thử lại nhé." : e.message || "Có lỗi xảy ra";
+    reply.text = reply.text ? `${reply.text}\n\n${msg}` : msg;
+    reply.error = question.error = true;
+  } finally {
+    clearTimeout(timer);
+    chat.busy = false;
+    $("chatSend").disabled = false;
+    renderChat();
+  }
+}
+
+$("chatForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const input = $("chatInput");
+  if (chat.busy || !input.value.trim()) return;
+  sendChat(input.value);
+  input.value = "";
+  input.style.height = "";
+});
+$("chatInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("chatForm").requestSubmit(); }
+  if (e.key === "Escape") e.target.blur();
+});
+// grows with its text, up to a few lines
+$("chatInput").addEventListener("input", (e) => {
+  e.target.style.height = "";
+  e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
+});
+const sideShown = () => getComputedStyle($("sidebar")).display !== "none";
+
+// ✦ of the rail: the chat takes the place of the Todos cards in the side panel, and back
+function toggleChat(open = $("chat").hidden || !sideShown()) {
+  if (!user) return;
+  if (open && !sideShown()) toggleSide();   // the panel was hidden: show it
+  if (!open) dropFocusIn("chat");
+  $("chat").hidden = !open;
+  $("sidebar").classList.toggle("chatting", open);
+  $("railChat").setAttribute("aria-expanded", String(open));
+  if (open) { renderChat(); $("chatInput").focus(); }
+}
+$("railChat").onclick = () => toggleChat();
+$("chatClose").onclick = () => toggleChat(false);
+$("chatClear").onclick = () => { if (!chat.busy) { chat.messages = []; renderChat(); } };
 
 // ---------- Select menus ----------
 // The native <select> list is drawn by the OS and ignores CSS, so every select opens this menu instead

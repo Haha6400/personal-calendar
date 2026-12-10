@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from . import models  # noqa: F401  (registers tables on Base.metadata)
 from .db import Base, engine
-from .routers import auth, categories, tasks
+from .routers import auth, categories, chat, imports, tasks
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 
@@ -42,7 +42,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Calendar To-do", lifespan=lifespan)
 
-for router in (auth.router, categories.router, tasks.router):
+for router in (auth.router, categories.router, tasks.router, chat.router, imports.router):
     app.include_router(router, prefix="/api")
 
 

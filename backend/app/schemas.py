@@ -90,3 +90,14 @@ class TaskOut(BaseModel):
     location: str | None
     note: str | None
     created_at: datetime
+
+
+class BulkIn(BaseModel):
+    """The import: tasks to create at once, all put in a new category when one is given."""
+    tasks: list[TaskIn] = Field(min_length=1, max_length=300)
+    new_category: CategoryIn | None = None
+
+
+class BulkOut(BaseModel):
+    category: CategoryOut | None
+    tasks: list[TaskOut]

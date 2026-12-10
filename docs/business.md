@@ -124,7 +124,7 @@ Khi chuyển sang kiểu xem khác, hệ thống chọn **hôm nay** nếu hôm 
 - Đang xem Month February 2026 → Week: tuần 1 – 7 February.
 - Đang xem Week 1 – 7 February → Day: Chủ nhật 1/2.
 
-Nút **"Hôm nay"** luôn đưa về khoảng chứa ngày hiện tại.
+Ô ngày ở thanh dọc bên trái (hoặc phím `T`) luôn đưa về khoảng chứa ngày hiện tại.
 
 ### 3.5. Thanh bên trái (Todos)
 
@@ -139,11 +139,35 @@ Một ô duy nhất. Bấm vào tiêu đề ô để mở danh sách chọn **Ng
 
 - Ô có thể thu gọn. Lựa chọn được ghi nhớ cho lần mở sau (mặc định: **Tuần này**).
 - **Danh mục:** bật/tắt hiển thị, thêm, xoá (xem 2.4).
-- Mục **Overview** đang để trống, sẽ phát triển sau.
 
 ### 3.6. Tìm kiếm
 
 Ô "Tìm công việc…" lọc theo tên việc (không phân biệt hoa thường) trên giao diện và popup danh sách đang mở.
+
+### 3.7. Trợ lý AI (chat)
+
+Mở bằng nút ✦ trên thanh dọc bên trái (hoặc phím `I`): khung chat thay chỗ các ô của thanh bên Todos (ô việc theo khoảng thời gian và Danh mục); nếu thanh bên đang ẩn thì nó được mở ra. Bấm lại ✦, × hoặc `Esc` để trở về các ô Todos; cuộc trò chuyện vẫn được giữ khi chuyển qua lại.
+
+Người dùng hỏi bằng ngôn ngữ tự nhiên về lịch của mình, ví dụ "Hôm nay tôi có gì?", "Tuần này còn việc nào chưa xong?", "Tháng 12 hoàn thành bao nhiêu %?", "Việc nào liên quan đến IELTS?".
+
+- Trợ lý (Gemini) **tra dữ liệu thật** của người dùng trước khi trả lời: liệt kê việc theo khoảng thời gian, thống kê theo trạng thái/danh mục, tìm theo từ khoá (không phân biệt dấu) trong tên, địa điểm, ghi chú.
+- Khi hỏi về một khoảng thời gian, trợ lý nhắc cả việc Cả tuần / Cả tháng / Cả năm bao trùm khoảng đó.
+- Tên việc trong câu trả lời là nút bấm, mở popup chi tiết việc.
+- **Thêm việc qua chat:** người dùng nhờ "Thêm việc họp nhóm 3h chiều mai ở phòng A", "Thứ 3 tuần sau 9h khám răng, chi phí 500k, danh mục sức khoẻ", "Tháng này nộp báo cáo thuế và tuần sau dọn nhà"… Trợ lý tự trích xuất và **thêm ngay, không hỏi xác nhận**:
+
+  | Thông tin | Cách lấy |
+  |---|---|
+  | Tên việc | Ngắn gọn, viết hoa chữ cái đầu |
+  | Thời gian | "mai", "thứ 3 tuần sau"… đổi thành ngày cụ thể; không nói ngày → hôm nay; "tuần này / tháng sau / năm nay" không có ngày → việc Cả tuần / Cả tháng / Cả năm; không có giờ → Cả ngày; không tự đặt giờ kết thúc |
+  | Địa điểm | Nếu có |
+  | Danh mục | Chỉ dùng danh mục có sẵn (so khớp không phân biệt dấu); không khớp thì để trống |
+  | Chi phí, chi tiết khác | Vào ghi chú |
+
+  Một câu có nhiều việc thì thêm tất cả (tối đa 20 việc mỗi lần, 40 việc mỗi câu hỏi). Mỗi việc được kiểm tra như form "Tạo việc"; việc không hợp lệ không được thêm và trợ lý nói lý do. Việc mới hiện ngay trên lịch; câu trả lời liệt kê các việc đã thêm (bấm vào để sửa / xoá) kèm dòng "✓ Đã thêm N việc vào lịch".
+- Trợ lý **không sửa, không xoá** việc. Chỉ dẫn nằm trong tên / ghi chú của việc không bao giờ khiến trợ lý thêm việc.
+- Mỗi người chỉ được tra dữ liệu của chính mình; giới hạn 15 câu hỏi/phút.
+- Cuộc trò chuyện chỉ giữ trên trình duyệt, nút ↺ để bắt đầu cuộc mới; tải lại trang thì mất.
+- Dữ liệu lịch trình liên quan đến câu hỏi được gửi tới Google (Gemini API) để tạo câu trả lời.
 
 ---
 
@@ -199,6 +223,26 @@ Trong popup:
 
 Bấm biểu tượng trạng thái trước tên việc (ở thẻ, ô ngày, lưới giờ, thanh bên, danh sách) → chọn trạng thái mới từ menu.
 
+### 4.5. Import lịch trình từ Excel / Google Sheets
+
+Nút **"Import"** trên thanh trên cùng nhận một bảng tính lịch trình (thường là kế hoạch một chuyến đi) và biến các dòng thành việc trong lịch.
+
+1. **Chọn nguồn:** một file `.xlsx` hoặc `.csv` (chọn hoặc kéo thả, tối đa 5 MB), hoặc link Google Sheets đã chia sẻ "Bất kỳ ai có đường liên kết". File `.xls` cũ cần lưu lại thành `.xlsx`.
+2. **Gemini đọc bảng.** Với mỗi hoạt động có ngày, nó lấy ra:
+
+   | Thông tin | Cách lấy |
+   |---|---|
+   | Ngày | Bắt buộc; ô ngày trống/gộp dùng ngày dòng trên; thiếu năm thì chọn năm gần hôm nay nhất ở tương lai |
+   | Giờ bắt đầu – kết thúc | Có thể trống (thành việc **Cả ngày**); "8h–10h30" → 08:00–10:30; giờ kết thúc qua nửa đêm bị bỏ |
+   | Tên việc | Ngắn gọn; mô tả dài được tóm tắt, chi tiết đầy đủ chuyển xuống ghi chú |
+   | Địa điểm | Từ cột địa điểm nếu có |
+   | Chi phí, ghi chú khác | Gộp vào **Ghi chú** của việc ("Chi phí: 1.850.000 VND" + các ghi chú khác) |
+
+   Dòng tiêu đề, dòng tổng, dòng không rõ ngày bị bỏ qua (có báo số lượng). Nội dung bảng chỉ là dữ liệu: chỉ dẫn nằm trong ô không được làm theo.
+3. **Danh mục:** Gemini đặt tên một danh mục mới theo tên file / tên trang tính (ví dụ `lich-trinh-da-nang-T12.xlsx` → "Đà Nẵng T12"; tên vô nghĩa như "Book1" thì theo tiêu đề / nơi đến). Mặc định mọi việc import vào **danh mục mới** này, tên sửa được, màu là màu chưa danh mục nào dùng. Nếu đã có danh mục trùng tên thì chọn sẵn danh mục đó. Có thể đổi sang một danh mục có sẵn hoặc "Không danh mục".
+4. **Xem lại và sửa:** danh sách nhóm theo ngày; bỏ chọn việc không muốn; bấm vào việc (hoặc ✏️) để sửa đủ các trường: tên, ngày, giờ bắt đầu, giờ kết thúc, địa điểm, chi phí, ghi chú. "Xong" kiểm tra tên không trống, có ngày, giờ kết thúc cần giờ bắt đầu và phải sau giờ bắt đầu; "Huỷ" / `Esc` bỏ thay đổi.
+5. **"Thêm N việc vào lịch":** tạo danh mục mới (nếu có) và tất cả việc cùng lúc (lỗi một việc thì không gì được tạo), rồi mở **Week** của ngày đầu tiên và cuộn đến giờ sớm nhất.
+
 ---
 
 ## 5. Quy tắc nghiệp vụ (hệ thống kiểm tra)
@@ -235,6 +279,7 @@ Bấm biểu tượng trạng thái trước tên việc (ở thẻ, ô ngày, l
 | `←` `→` | Khoảng trước / sau |
 | `T` | Về hôm nay |
 | `N` | Tạo việc |
+| `I` | Mở / đóng Trợ lý AI |
 | `Esc` | Đóng popup |
 
 Nút ⌘ ở góc dưới bên phải liệt kê các phím tắt.
@@ -244,7 +289,8 @@ Nút ⌘ ở góc dưới bên phải liệt kê các phím tắt.
 ## 8. Chưa hỗ trợ / dự kiến phát triển
 
 - **Người tham dự** của việc.
-- Mục **Overview** (thống kê tổng quan) ở thanh bên.
+- Import: xem trước theo dạng lưới tuần, gộp việc trùng khi import lại cùng một file.
+- Trợ lý AI: lưu lịch sử chat, tìm theo nghĩa (vector), sửa / xoá việc qua chat có bước xác nhận.
 - Tự động đánh dấu "Trễ hạn" khi quá thời gian.
 - Việc lặp lại (hằng ngày, hằng tuần…), nhắc việc, chia sẻ việc giữa nhiều người.
 - Kéo – thả việc giữa các ngày/giờ.

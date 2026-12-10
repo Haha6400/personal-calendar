@@ -35,6 +35,7 @@ Views: Schedule (12 year cards), Year (12 month cards), Month (day grid), Week a
 | PATCH/DELETE | `/api/categories/{id}` | delete moves its tasks to another category |
 | GET | `/api/tasks?year=&month=` | filters optional |
 | POST | `/api/tasks` | `{text, year, month?, week?, day?, start_time?, end_time?, category_id?, location?, note?, status?}` (no month = whole year; week = row 1-6 of the month calendar, Sunday first, or a day, not both; times as `HH:MM`, need a day; status: todo, doing, done, delayed) |
+| POST | `/api/tasks/bulk` | `{tasks: [task body as above] (max 300), new_category?: {name, color}}` → `{category, tasks}`; all created or none; a new category is given to every task |
 | PATCH/DELETE | `/api/tasks/{id}` | `{text?, done?, status?, year?, month?, week?, day?, start_time?, end_time?, category_id?, location?, note?}` (done and status stay in step) |
 | DELETE | `/api/tasks/completed?year=&month=&day=` | clear finished tasks of a month (or one day) |
 
@@ -43,3 +44,18 @@ Views: Schedule (12 year cards), Year (12 month cards), Month (day grid), Week a
 - Serve over HTTPS and set `COOKIE_SECURE=true`.
 - Change the Postgres password in `docker-compose.yml` and `DATABASE_URL`.
 - Add rate limiting on `/api/auth/login` before exposing it publicly.
+
+## AI chat
+
+The chat that the ✦ button of the left rail (key `I`) shows in place of the Todos cards answers questions about the user's own schedule with Gemini.
+Set `GEMINI_API_KEY` in `backend/.env` (optional: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`). The model looks
+tasks up (and adds them) through tools bound to the logged-in user (`backend/app/assistant_tools.py`):
+`list_tasks`, `task_stats`, `search_tasks`, and `create_tasks` (adds the tasks the user asks for; the page gets them as a `created` event). `POST /api/chat` `{messages: [{role, text}], today?, now?}`
+streams server-sent events: `text`, `tool`, `created`, `error`, `done`.
+
+## Import
+
+The "Import" button reads a trip plan from a spreadsheet. `POST /api/import/parse` (multipart: `file` .xlsx/.csv
+≤ 5 MB, or `url` of a Google Sheet shared by link; `today?`) turns the sheet into text and asks Gemini for
+`{trip, category, items: [{name, date, start, end, location, cost, note}], skipped, truncated}` (category: a name Gemini makes from the file / tab names). Nothing is saved: the page
+shows the items for review, then creates the chosen ones with `POST /api/tasks/bulk`.
