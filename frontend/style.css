@@ -1231,3 +1231,23 @@ span.mv-more { padding: 2px 6px; }
 
 /* Month cells: a timed task shows its start time before the name */
 .mv-item .mv-time { flex-shrink: 0; font-weight: 600; font-size: 11px; color: color-mix(in srgb, var(--c) 55%, #1a1a1a); }
+
+/* Todos "Tất cả": pick the range (Mọi lúc / Năm / Khoảng ngày) */
+.side-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 6px 10px 8px; }
+.side-range select, .side-range input[type=date] {
+  height: 30px; padding: 0 8px; border: 1px solid #2c2c2c; border-radius: 8px;
+  background: #1d1d1d; color: var(--ink-text); font: inherit; font-size: 12px; color-scheme: dark;
+}
+.side-range select:hover, .side-range input[type=date]:hover { border-color: #444; }
+.side-range select:focus-visible, .side-range input[type=date]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.side-range-days { display: flex; align-items: center; gap: 4px; flex-basis: 100%; }
+.side-range-days input { flex: 1; min-width: 0; }
+.side-range-days span { color: var(--ink-dim); font-size: 12px; }
+.app .side-range select {
+  background-color: #1d1d1d !important; color: var(--ink-text) !important; border: 1px solid #2c2c2c !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z' fill='%23aaa'/%3E%3C/svg%3E") !important;
+  background-position: right 6px center !important; background-size: 16px !important; padding-right: 24px !important;
+}
+.app .side-range select:hover { border-color: #444 !important; }
+.side-range-days input[type=date] { padding: 0 4px; font-size: 11.5px; }
+.side-range-days input[type=date]::-webkit-calendar-picker-indicator { margin-left: 0; padding: 0; cursor: pointer; }

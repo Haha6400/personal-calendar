@@ -708,6 +708,12 @@ const SIDE_SCOPES = [
 ];
 let sideScope = SIDE_SCOPES.some((x) => x.id === localStorage.getItem("sideScope")) ? localStorage.getItem("sideScope") : "week";
 let sideOpen = true;
+// the "Tất cả" range: { mode: "any" } | { mode: "year", year } | { mode: "days", from, to } (YYYY-MM-DD, either may be "")
+let allRange = (() => {
+  try { const r = JSON.parse(localStorage.getItem("allRange")); if (["any", "year", "days"].includes(r?.mode)) return r; } catch {}
+  return { mode: "any" };
+})();
+const saveAllRange = () => localStorage.setItem("allRange", JSON.stringify(allRange));
 
 // tasks, the label next to the title, the body of a quick add, and a "when" label per task
 function sideScopeData(scope) {
@@ -730,7 +736,9 @@ function sideScopeData(scope) {
   if (scope === "all") {
     // every task, in calendar order (a whole year before its months, a month before its weeks and days);
     // a quick add goes to today
+    const [lo, hi] = allBounds();
     const tasks = Object.values(state.tasks).flat().filter(isVisible)
+      .filter((t) => { const [a, b] = taskBounds(t); return b >= lo && a <= hi; })
       .sort((a, b) => a.done - b.done || allOrder(a) - allOrder(b) || byDayOrder(a, b));
     return {
       tasks, sub: `${tasks.length} việc`, add: "hôm nay",
@@ -739,6 +747,61 @@ function sideScopeData(scope) {
     };
   }
   return { tasks: of(yearKey(y), "year"), sub: String(y), body: { year: y } };
+}
+
+// The first and last day a task covers (a week row stays inside its month).
+function taskBounds(t) {
+  if (t.month == null) return [new Date(t.year, 0, 1), new Date(t.year, 11, 31)];
+  const m = t.month - 1, first = new Date(t.year, m, 1), last = new Date(t.year, m, daysIn(t.year, m));
+  if (t.day) { const d = new Date(t.year, m, t.day); return [d, d]; }
+  if (!t.week) return [first, last];
+  const s = monthWeekStart(t.year, m, t.week);
+  return [s < first ? first : s, addDays(s, 6) > last ? last : addDays(s, 6)];
+}
+
+// The days the "Tất cả" range keeps; a task is listed when it overlaps them.
+function allBounds() {
+  const r = allRange, far = [new Date(-8.64e15), new Date(8.64e15)];
+  if (r.mode === "year" && r.year) return [new Date(r.year, 0, 1), new Date(r.year, 11, 31)];
+  if (r.mode !== "days") return far;
+  let a = r.from ? parseISO(r.from) : far[0], b = r.to ? parseISO(r.to) : far[1];
+  if (a > b) [a, b] = [b, a];
+  return [a, b];
+}
+
+// The range row under the "Tất cả" title: Mọi lúc / Năm [year] / Khoảng ngày [from] – [to].
+function allRangeBar() {
+  const opt = (value, label) => el("option", { value }, label);
+  const redraw = () => { saveAllRange(); renderSide(); };
+  const mode = el("select", {
+    class: "side-range-mode", title: "Phạm vi", "aria-label": "Phạm vi",
+    onchange: (e) => {
+      const y = new Date().getFullYear();
+      allRange = e.target.value === "year" ? { mode: "year", year: y }
+        : e.target.value === "days" ? { mode: "days", from: localISO(startOfDay(new Date())), to: "" } : { mode: "any" };
+      redraw();
+    },
+  }, opt("any", "Mọi lúc"), opt("year", "Năm"), opt("days", "Khoảng ngày"));
+  mode.value = allRange.mode;
+  const parts = [mode];
+  if (allRange.mode === "year") {
+    const have = Object.values(state.tasks).flat().map((t) => t.year), now = new Date().getFullYear();
+    const lo = Math.min(now - 1, ...have), hi = Math.max(now + 2, ...have);
+    const year = el("select", {
+      class: "side-range-year", title: "Năm", "aria-label": "Năm",
+      onchange: (e) => { allRange.year = Number(e.target.value); redraw(); },
+    }, Array.from({ length: hi - lo + 1 }, (_, i) => opt(lo + i, lo + i)));
+    year.value = String(allRange.year);
+    parts.push(year);
+  }
+  if (allRange.mode === "days") {
+    const day = (key, label) => el("input", {
+      type: "date", value: allRange[key] || "", title: label, "aria-label": label,
+      onchange: (e) => { allRange[key] = e.target.value; redraw(); },
+    });
+    parts.push(el("div", { class: "side-range-days" }, day("from", "Từ ngày"), el("span", {}, "–"), day("to", "Đến ngày")));
+  }
+  return el("div", { class: "side-range" }, parts);
 }
 
 // a sort key for the "Tất cả" list: the first day the task covers, coarser levels first on a tie
@@ -806,11 +869,12 @@ function renderSide() {
     },
   });
   card.replaceChildren(head,
+    sideScope === "all" ? allRangeBar() : "",
     data.tasks.length ? el("ul", { class: "side-list" }, data.tasks.map((t) => el("li", { class: "tbox" + (t.done ? " done" : ""), style: `--c:${catById(t.cat).color}` },
       statusIcon(t),
       el("button", { class: "side-text", title: t.text, onclick: () => openDetail(t) }, t.text),
       data.when ? el("span", { class: "side-when" }, data.when(t)) : null,
-    ))) : el("div", { class: "side-empty" }, "Chưa có việc nào"),
+    ))) : el("div", { class: "side-empty" }, sideScope === "all" && allRange.mode !== "any" ? "Không có việc nào trong khoảng này" : "Chưa có việc nào"),
     el("label", { class: "side-add" }, el("span", { class: "plus" }, "+"), input),
   );
 }

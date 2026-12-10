@@ -139,6 +139,13 @@ Một ô duy nhất. Bấm vào tiêu đề ô để mở danh sách chọn **Ng
 | Năm | Năm này · 2026 | Việc "Cả năm" của năm hiện tại | Cả năm hiện tại |
 | Tất cả | Tất cả · N việc | Mọi việc ở mọi cấp, xếp theo thời gian (việc chưa xong trước); mỗi dòng ghi ngày / tuần / tháng / năm của việc | Hôm nay |
 
+Ở "Tất cả", hàng dưới tiêu đề chọn khoảng thời gian (được ghi nhớ):
+- **Mọi lúc**: không lọc.
+- **Năm** + chọn năm: việc thuộc năm đó.
+- **Khoảng ngày** + từ ngày – đến ngày: mặc định từ hôm nay, để trống một đầu là không giới hạn đầu đó; chọn ngược thứ tự thì tự đảo lại.
+
+Một việc được hiện khi khoảng thời gian của nó **chạm** khoảng đã chọn: việc cả năm / cả tháng / cả tuần hiện nếu khoảng chọn rơi vào năm / tháng / tuần đó (ví dụ chọn 11–15/12 vẫn thấy việc "Cả tháng 12" và "Cả năm 2026").
+
 - Ô có thể thu gọn. Lựa chọn được ghi nhớ cho lần mở sau (mặc định: **Tuần này**).
 - **Danh mục:** bật/tắt hiển thị, thêm, xoá (xem 2.4).
 
