@@ -39,6 +39,22 @@ Views: Schedule (12 year cards), Year (12 month cards), Month (day grid), Week a
 | PATCH/DELETE | `/api/tasks/{id}` | `{text?, done?, status?, year?, month?, week?, day?, start_time?, end_time?, category_id?, location?, note?}` (done and status stay in step) |
 | DELETE | `/api/tasks/completed?year=&month=&day=` | clear finished tasks of a month (or one day) |
 
+## Deploy (Render + Neon)
+
+The app runs as one Docker container (`Dockerfile`): FastAPI serves the API and the frontend. Tables are created
+on first start.
+
+1. **Database (Neon):** at https://neon.tech create a project, then copy its connection string
+   (`postgresql://user:password@ep-….neon.tech/neondb?sslmode=require`). Any `postgres://` / `postgresql://`
+   URL works; the app switches it to the psycopg driver.
+2. **Web service (Render):** at https://render.com > New > Blueprint, connect this GitHub repo. Render reads
+   `render.yaml` and asks for:
+   - `DATABASE_URL`: the Neon connection string
+   - `GEMINI_API_KEY`: the Gemini key (chat and import)
+3. Deploy. The app is at `https://personal-calendar-….onrender.com`; every push to `main` redeploys.
+
+The free Render plan sleeps after 15 minutes without traffic: the first visit after that takes ~1 minute.
+
 ## Production notes
 
 - Serve over HTTPS and set `COOKIE_SECURE=true`.

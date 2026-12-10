@@ -1,0 +1,16 @@
+# Render Blueprint: New > Blueprint > pick this repo. Fill in the two secrets when asked.
+services:
+  - type: web
+    name: personal-calendar
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL        # Neon connection string (postgresql://…?sslmode=require)
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
