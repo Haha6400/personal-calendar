@@ -184,6 +184,27 @@ Người dùng hỏi bằng ngôn ngữ tự nhiên về lịch của mình, ví
 - Cuộc trò chuyện chỉ giữ trên trình duyệt, nút ↺ để bắt đầu cuộc mới; tải lại trang thì mất.
 - Dữ liệu lịch trình liên quan đến câu hỏi được gửi tới Google (Gemini API) để tạo câu trả lời.
 
+### 3.8. Thông báo (Trễ hạn)
+
+**Khi nào một việc trễ hạn:** việc ở trạng thái *Cần làm* hoặc *Đang làm* mà đã qua thời gian của nó (theo giờ trên máy người dùng):
+
+| Việc | Trễ hạn khi qua |
+|---|---|
+| Có giờ | Giờ kết thúc; không có giờ kết thúc thì 1 tiếng sau giờ bắt đầu |
+| Cả ngày | Hết ngày đó (0:00 hôm sau) |
+| Cả tuần / Cả tháng / Cả năm | Hết ngày cuối của tuần / tháng / năm đó |
+
+- Hệ thống kiểm tra khi mở trang và mỗi phút một lần khi trang đang mở. Việc trễ hạn được tự chuyển sang trạng thái **Trễ hạn** và tạo **một** thông báo.
+- Mỗi việc chỉ được báo một lần. Nếu việc được **dời sang thời gian khác**, trạng thái Trễ hạn tự trở về *Cần làm*; nếu thời gian mới lại trôi qua mà chưa xong thì được báo lại.
+- Việc đã *Hoàn thành* không bao giờ bị báo.
+
+**Popup ở góc:** lần đầu mở web sau khi có việc trễ hạn, popup ở góc dưới bên phải báo "Bạn đã trễ hạn N việc", liệt kê tối đa 3 việc (bấm vào để mở chi tiết việc), nhắc "Hãy kiểm tra lại hoặc cập nhật trạng thái", và nút **"Xem thông báo"**. Mỗi thông báo chỉ hiện popup một lần.
+
+**Danh sách thông báo:** nút chuông trên thanh dọc bên trái (phía trên nút AI, phím `B`) thay các ô Todos bằng danh sách thông báo; số đỏ trên chuông là số thông báo hiện có.
+- Thông báo được nhóm theo ngày tạo: "Hôm nay", "Hôm qua", "Thứ Ba, 8/12/2026"…, mới nhất ở trên.
+- Mỗi thông báo: tên việc, thời gian của việc; bấm vào để mở chi tiết việc (cập nhật trạng thái ở đó). Nếu việc đã được cập nhật, dòng ghi trạng thái hiện tại ("Trễ hạn · nay: Hoàn thành"); nếu việc đã bị xoá thì ghi "việc đã xoá".
+- Xoá: **×** xoá một thông báo, **"Xoá"** cạnh tên ngày xoá cả nhóm ngày đó, **"Xoá tất cả"** (có xác nhận). Xoá thông báo không ảnh hưởng đến việc.
+
 ---
 
 ## 4. Các luồng thao tác
@@ -293,6 +314,7 @@ Nút **"Import"** trên thanh trên cùng nhận một bảng tính lịch trìn
 | `←` `→` | Khoảng trước / sau |
 | `T` | Về hôm nay |
 | `N` | Tạo việc |
+| `B` | Mở / đóng Thông báo |
 | `I` | Mở / đóng Trợ lý AI |
 | `Esc` | Đóng popup |
 

@@ -1,9 +1,10 @@
 import uuid
-from datetime import datetime, time
+from datetime import date, datetime, time
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -83,4 +84,25 @@ class Task(Base):
     done: Mapped[bool] = mapped_column(Boolean, default=False)  # kept in step with status == "done"
     # todo | doing (in progress) | done | delayed
     status: Mapped[str] = mapped_column(String(16), default="todo", server_default="todo")
+    # set once the task was found past its time and not done (it became "delayed" and a notification was made);
+    # cleared when its time changes, so a rescheduled task can be flagged again
+    overdue_notified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Notification(Base):
+    """A message for the user, e.g. a task that went past its time. Grouped by `day`, the user's local date
+    when it was made."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (Index("ix_notifications_user_day", "user_id", "day"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    task_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(16), default="overdue")
+    text: Mapped[str] = mapped_column(String(500))        # the task's name when it was made
+    when_text: Mapped[str] = mapped_column(String(120))   # the task's time, e.g. "Thứ Năm, 10/12/2026 · 15:00"
+    day: Mapped[date] = mapped_column(Date)
+    seen: Mapped[bool] = mapped_column(Boolean, default=False)   # shown in the corner popup
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

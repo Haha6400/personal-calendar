@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, time
+from datetime import date, datetime, time
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -101,3 +101,25 @@ class BulkIn(BaseModel):
 class BulkOut(BaseModel):
     category: CategoryOut | None
     tasks: list[TaskOut]
+
+
+class NotificationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    task_id: uuid.UUID | None
+    kind: str
+    text: str
+    when_text: str
+    day: date
+    seen: bool
+    created_at: datetime
+
+
+class SyncIn(BaseModel):
+    """The user's local date and time: deadlines are local, the server does not know the time zone."""
+    now: datetime
+
+
+class SyncOut(BaseModel):
+    notifications: list[NotificationOut]
+    tasks: list[TaskOut]   # tasks that just became "delayed"

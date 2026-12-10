@@ -38,6 +38,10 @@ Views: Schedule (12 year cards), Year (12 month cards), Month (day grid; each da
 | POST | `/api/tasks/bulk` | `{tasks: [task body as above] (max 300), new_category?: {name, color}}` → `{category, tasks}`; all created or none; a new category is given to every task |
 | PATCH/DELETE | `/api/tasks/{id}` | `{text?, done?, status?, year?, month?, week?, day?, start_time?, end_time?, category_id?, location?, note?}` (done and status stay in step) |
 | DELETE | `/api/tasks/completed?year=&month=&day=` | clear finished tasks of a month (or one day) |
+| POST | `/api/notifications/sync` | `{now}` (the browser's local time) → marks tasks past their time and not done as `delayed`, one notification each; → `{notifications, tasks}` (tasks that just changed) |
+| GET | `/api/notifications` | newest day first |
+| POST | `/api/notifications/seen` | all shown (the corner popup) |
+| DELETE | `/api/notifications?day=YYYY-MM-DD` / `/api/notifications/{id}` | one day's (all without `day`) / one |
 
 ## Deploy (Render + Neon)
 

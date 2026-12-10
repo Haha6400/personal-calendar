@@ -301,6 +301,10 @@ class ScheduleTools:
             except Exception as e:   # the HTTPException of _check_when
                 failed.append({"index": i, "id": u.get("id"), "error": getattr(e, "detail", str(e))})
                 continue
+            if any(getattr(task, k) != fields[k] for k in ("year", "month", "week", "day", "start_time", "end_time")):
+                task.overdue_notified = False   # rescheduled: it may be late again later
+                if task.status == "delayed" and "status" not in u:
+                    fields["status"], fields["done"] = "todo", False
             for k, v in fields.items():
                 setattr(task, k, v)
             changed.append(task)

@@ -215,6 +215,10 @@ function showAuth() {
   $("chat").hidden = true;
   $("sidebar").classList.remove("chatting");
   $("railChat").setAttribute("aria-expanded", "false");
+  notes = [];
+  $("notif").hidden = true;
+  $("railBell").setAttribute("aria-expanded", "false");
+  $("overduePop").hidden = true;
   closeDialog();
   closeDay();
   closeDetail();
@@ -233,6 +237,7 @@ async function enterApp(u) {
   $("avatarBtn").title = u.email;
   $("accountEmail").textContent = u.email;
   await loadAll();
+  syncNotes().catch(() => {});
 }
 
 function setAuthMode(mode) {
@@ -1329,6 +1334,7 @@ function renderAll() {
   renderChat();
   renderSide();
   renderCats();
+  renderNotes();
   renderDay();
   renderDialog();
   renderDetail();
@@ -1445,6 +1451,8 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape" && !$("chat").hidden) return toggleChat(false);
+  if (e.key === "Escape" && !$("notif").hidden) return toggleNotif(false);
+  if (e.key === "Escape" && !$("overduePop").hidden) { $("overduePop").hidden = true; return; }
   const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable;
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "ArrowLeft") shift(-1);
@@ -1452,6 +1460,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { toggleViewMenu(false); $("shortcutsPop").hidden = true; }
   if (e.key === "n") { e.preventDefault(); openCreate(); return; }
   if (e.key === "i") { e.preventDefault(); toggleChat(); return; }
+  if (e.key === "b") { e.preventDefault(); toggleNotif(); return; }
   if (e.key === "t") goToday();
   const v = VIEWS.find((x) => x.key === e.key);
   if (v) setView(v.id);
@@ -1889,15 +1898,135 @@ const sideShown = () => getComputedStyle($("sidebar")).display !== "none";
 function toggleChat(open = $("chat").hidden || !sideShown()) {
   if (!user) return;
   if (open && !sideShown()) toggleSide();   // the panel was hidden: show it
+  if (open) toggleNotif(false);
   if (!open) dropFocusIn("chat");
   $("chat").hidden = !open;
-  $("sidebar").classList.toggle("chatting", open);
+  $("sidebar").classList.toggle("chatting", open || !$("notif").hidden);
   $("railChat").setAttribute("aria-expanded", String(open));
   if (open) { renderChat(); $("chatInput").focus(); }
 }
 $("railChat").onclick = () => toggleChat();
 $("chatClose").onclick = () => toggleChat(false);
 $("chatClear").onclick = () => { if (!chat.busy) { chat.messages = []; renderChat(); } };
+
+// ---------- Notifications ----------
+// Tasks past their time and not done become "Trễ hạn" on the server, which makes one notification each.
+// The page asks for that check (/sync, with its local time) on load and every minute. Notifications not
+// shown yet pop up in the corner once; the bell of the rail lists them all, grouped by day.
+let notes = [];
+const localNow = () => { const d = new Date(); return `${localISO(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`; };
+
+async function syncNotes() {
+  if (!user) return;
+  const res = await api("/notifications/sync", { method: "POST", body: { now: localNow() } });
+  if (!user) return;
+  for (const t of res.tasks) {
+    const old = findTask(t.id);
+    if (old) dropTask(old);
+    putTask(fromApi(t));
+  }
+  notes = res.notifications;
+  if (res.tasks.length) renderAll(); else renderNotes();
+  const fresh = notes.filter((n) => !n.seen);
+  if (fresh.length) {
+    showOverdue(fresh);
+    fresh.forEach((n) => { n.seen = true; });
+    api("/notifications/seen", { method: "POST" }).catch(() => {});
+  }
+}
+setInterval(() => { if (user) syncNotes().catch(() => {}); }, 60_000);
+
+// "Hôm nay", "Hôm qua", "Thứ Ba, 8/12/2026"
+function noteDayLabel(iso) {
+  const d = parseISO(iso), now = startOfDay(new Date());
+  if (sameDay(d, now)) return "Hôm nay";
+  if (sameDay(d, addDays(now, -1))) return "Hôm qua";
+  return `${WD_VI[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+}
+
+function openNoteTask(n) {
+  const t = n.task_id && findTask(n.task_id);
+  if (!t) return toast("Việc này đã bị xoá");
+  openDetail(t);
+}
+
+function renderNotes() {
+  const badge = $("bellBadge");
+  badge.hidden = !notes.length;
+  badge.textContent = notes.length > 9 ? "9+" : String(notes.length);
+  $("railBell").title = notes.length ? `Thông báo (${notes.length})` : "Thông báo";
+  $("notifClearAll").hidden = !notes.length;
+  if ($("notif").hidden) return;
+  const list = $("notifList");
+  if (!notes.length) return list.replaceChildren(el("div", { class: "notif-empty" }, "Không có thông báo nào"));
+  const days = [...new Set(notes.map((n) => n.day))];   // newest first, as the server sends them
+  list.replaceChildren(...days.flatMap((day) => [
+    el("div", { class: "notif-day" }, el("span", {}, noteDayLabel(day)),
+      el("button", { title: "Xoá các thông báo của ngày này", onclick: () => run(() => clearNotes(day)) }, "Xoá")),
+    ...notes.filter((n) => n.day === day).map((n) => {
+      const t = n.task_id && findTask(n.task_id);
+      const resolved = t && t.status !== "delayed";
+      return el("div", {
+        class: "notif-item" + (resolved ? " resolved" : ""), tabindex: 0, title: "Xem việc",
+        onclick: () => openNoteTask(n),
+        onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) openNoteTask(n); },
+      },
+        el("i", { class: "notif-dot" }),
+        el("div", { class: "notif-body" },
+          el("span", { class: "notif-kind" }, resolved ? `Trễ hạn · nay: ${statusOf(t).label}` : t ? "Trễ hạn" : "Trễ hạn · việc đã xoá"),
+          el("b", {}, n.text),
+          el("span", {}, n.when_text)),
+        el("button", {
+          class: "notif-del", title: "Xoá thông báo", "aria-label": "Xoá thông báo",
+          onclick: (e) => { e.stopPropagation(); run(() => deleteNote(n)); },
+        }, "×"),
+      );
+    }),
+  ]));
+}
+
+async function deleteNote(n) {
+  await api(`/notifications/${n.id}`, { method: "DELETE" });
+  notes = notes.filter((x) => x.id !== n.id);
+  renderNotes();
+}
+
+// one day's notifications, or all of them without a day
+async function clearNotes(day) {
+  await api("/notifications" + (day ? `?day=${day}` : ""), { method: "DELETE" });
+  notes = day ? notes.filter((n) => n.day !== day) : [];
+  renderNotes();
+}
+
+function toggleNotif(open = $("notif").hidden || !sideShown()) {
+  if (!user) return;
+  if (open && !sideShown()) toggleSide();
+  if (open) toggleChat(false);
+  if (!open) dropFocusIn("notif");
+  $("notif").hidden = !open;
+  $("sidebar").classList.toggle("chatting", open || !$("chat").hidden);
+  $("railBell").setAttribute("aria-expanded", String(open));
+  if (open) { $("overduePop").hidden = true; renderNotes(); }
+}
+$("railBell").onclick = () => toggleNotif();
+$("notifClose").onclick = () => toggleNotif(false);
+$("notifClearAll").onclick = () => run(async () => {
+  if (notes.length && confirm(`Xoá tất cả ${notes.length} thông báo?`)) await clearNotes();
+});
+
+// the corner popup: "Bạn đã trễ hạn N việc"
+function showOverdue(fresh) {
+  const shown = fresh.slice(0, 3);
+  $("overdueTitle").textContent = fresh.length === 1 ? "Bạn đã trễ hạn 1 việc" : `Bạn đã trễ hạn ${fresh.length} việc`;
+  $("overdueList").replaceChildren(
+    ...shown.map((n) => el("li", {}, el("button", { onclick: () => { $("overduePop").hidden = true; openNoteTask(n); } },
+      n.text, el("span", {}, n.when_text)))),
+    ...(fresh.length > shown.length ? [el("li", { class: "more" }, `và ${fresh.length - shown.length} việc khác`)] : []),
+  );
+  $("overduePop").hidden = false;
+}
+$("overdueClose").onclick = () => { $("overduePop").hidden = true; };
+$("overdueOpen").onclick = () => toggleNotif(true);
 
 // ---------- Select menus ----------
 // The native <select> list is drawn by the OS and ignores CSS, so every select opens this menu instead

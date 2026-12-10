@@ -186,6 +186,11 @@ def update_task(
     changes.update(when)
     if changes.get("category_id") is not None:
         get_own_category(db, user, changes["category_id"])
+    # a new time: the task may be late again later
+    if any(getattr(task, k) != v for k, v in when.items()):
+        task.overdue_notified = False
+        if task.status == "delayed" and "status" not in changes:
+            changes["status"], changes["done"] = "todo", False   # rescheduled: no longer late
     for field, value in changes.items():
         setattr(task, field, value)
     db.commit()

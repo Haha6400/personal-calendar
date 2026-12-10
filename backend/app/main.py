@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from . import models  # noqa: F401  (registers tables on Base.metadata)
 from .db import Base, engine
-from .routers import auth, categories, chat, imports, tasks
+from .routers import auth, categories, chat, imports, notifications, tasks
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 
@@ -25,6 +25,7 @@ async def lifespan(_: FastAPI):
             "ADD COLUMN IF NOT EXISTS note TEXT, "
             "ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'todo', "
             "ADD COLUMN IF NOT EXISTS week INTEGER, "
+            "ADD COLUMN IF NOT EXISTS overdue_notified BOOLEAN NOT NULL DEFAULT false, "
             "ALTER COLUMN month DROP NOT NULL"
         ))
         # checks added with the week column and whole-year tasks (no month)
@@ -42,7 +43,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Calendar To-do", lifespan=lifespan)
 
-for router in (auth.router, categories.router, tasks.router, chat.router, imports.router):
+for router in (auth.router, categories.router, tasks.router, chat.router, imports.router, notifications.router):
     app.include_router(router, prefix="/api")
 
 

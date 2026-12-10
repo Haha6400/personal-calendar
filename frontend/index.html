@@ -17,6 +17,10 @@
       <button class="rail-btn" id="railCreate" title="Tạo việc" aria-label="Tạo việc">
         <svg viewBox="0 0 24 24"><path d="M20 13h-7v7h-2v-7H4v-2h7V4h2v7h7z"/></svg>
       </button>
+      <button class="rail-btn rail-bell" id="railBell" title="Thông báo" aria-label="Thông báo" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M12 22a2.2 2.2 0 0 0 2.2-2.2H9.8A2.2 2.2 0 0 0 12 22zm6.6-6.4V11c0-3.2-1.7-5.8-4.7-6.5v-.7a1.9 1.9 0 0 0-3.8 0v.7C7.1 5.2 5.4 7.8 5.4 11v4.6l-2 2v1h17.2v-1z"/></svg>
+        <span class="rail-badge" id="bellBadge" hidden></span>
+      </button>
       <button class="rail-btn rail-ai" id="railChat" title="Trợ lý AI (I)" aria-label="Trợ lý AI" aria-expanded="false">
         <svg viewBox="0 0 24 24"><path d="M12 2.5 13.9 8.1 19.5 10 13.9 11.9 12 17.5 10.1 11.9 4.5 10 10.1 8.1zM18.5 14.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>
       </button>
@@ -53,6 +57,16 @@
           <ul class="cat-list" id="catList"></ul>
         </section>
       </div>
+
+      <!-- Notifications: the bell of the rail swaps the Todos cards for them, grouped by day -->
+      <section class="notif" id="notif" aria-label="Thông báo" hidden>
+        <div class="chat-head">
+          <span class="chat-title">Thông báo</span>
+          <button class="text-btn notif-clear" id="notifClearAll" title="Xoá tất cả thông báo">Xoá tất cả</button>
+          <button class="side-toggle" id="notifClose" title="Đóng (Esc)" aria-label="Đóng thông báo">×</button>
+        </div>
+        <div class="notif-list" id="notifList"></div>
+      </section>
 
       <!-- AI chat: the ✦ of the rail swaps the Todos cards for it -->
       <section class="chat" id="chat" aria-label="Trợ lý AI" hidden>
@@ -109,12 +123,25 @@
             <dt><kbd>M</kbd> <kbd>Y</kbd></dt><dd>Tháng / Năm</dd>
             <dt><kbd>A</kbd></dt><dd>Schedule (các năm)</dd>
             <dt><kbd>N</kbd></dt><dd>Tạo việc</dd>
+            <dt><kbd>B</kbd></dt><dd>Thông báo</dd>
             <dt><kbd>I</kbd></dt><dd>Trợ lý AI</dd>
             <dt><kbd>Esc</kbd></dt><dd>Đóng popup</dd>
           </dl>
         </div>
       </div>
     </section>
+  </div>
+
+  <!-- Corner popup: tasks that just went past their time -->
+  <div class="overdue-pop" id="overduePop" role="alertdialog" aria-labelledby="overdueTitle" hidden>
+    <div class="overdue-head">
+      <span class="overdue-icon" aria-hidden="true">!</span>
+      <b id="overdueTitle"></b>
+      <button class="icon-btn sm" id="overdueClose" aria-label="Đóng"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button>
+    </div>
+    <ul class="overdue-list" id="overdueList"></ul>
+    <p class="overdue-text">Hãy kiểm tra lại hoặc cập nhật trạng thái.</p>
+    <div class="overdue-foot"><button class="primary-btn sm" id="overdueOpen">Xem thông báo</button></div>
   </div>
 
   <!-- One day on an hour grid: a click on a Month cell -->
