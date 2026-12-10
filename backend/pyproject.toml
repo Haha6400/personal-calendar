@@ -1,0 +1,17 @@
+[project]
+name = "calendar-todo"
+version = "0.1.0"
+description = "Backend for the calendar to-do app"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "argon2-cffi>=23.1",
+    "pydantic-settings>=2.6",
+    "email-validator>=2.2",
+]
+
+[tool.uv]
+package = false

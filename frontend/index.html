@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calendar To-do</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Icon rail -->
+    <nav class="rail">
+      <button class="rail-logo" id="railToggle" title="Ẩn/hiện Todos" aria-label="Ẩn/hiện Todos"><i></i><i></i><i></i><i></i></button>
+      <button class="rail-today" id="todayTile" title="Hôm nay (T)" aria-label="Hôm nay"><b></b><span id="logoDay"></span></button>
+      <button class="rail-btn" id="railCreate" title="Tạo việc" aria-label="Tạo việc">
+        <svg viewBox="0 0 24 24"><path d="M20 13h-7v7h-2v-7H4v-2h7V4h2v7h7z"/></svg>
+      </button>
+      <div class="spacer"></div>
+      <div class="account">
+        <button class="avatar" id="avatarBtn" aria-label="Tài khoản"></button>
+        <div class="account-menu" id="accountMenu" hidden>
+          <div class="account-email" id="accountEmail"></div>
+          <button class="ghost-btn" id="logoutBtn">Đăng xuất</button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Todos panel -->
+    <aside class="sidebar" id="sidebar">
+      <div class="side-head">
+        <h2>Todos</h2>
+        <button class="side-icon" id="createBtn" title="Tạo việc" aria-label="Tạo việc">
+          <svg viewBox="0 0 24 24"><path d="M20 13h-7v7h-2v-7H4v-2h7V4h2v7h7z"/></svg>
+        </button>
+        <button class="side-icon" id="menuBtn" title="Ẩn thanh bên" aria-label="Ẩn thanh bên">
+          <svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="2.2"/><circle cx="16" cy="12" r="2.2"/></svg>
+        </button>
+      </div>
+
+      <div class="side-scroll">
+        <section class="side-card" id="todoCard"></section>
+
+        <section class="side-card" data-open="true">
+          <div class="side-card-head">
+            <h3>Danh mục</h3>
+            <button class="side-toggle" id="addCatBtn" title="Thêm danh mục" aria-label="Thêm danh mục">+</button>
+          </div>
+          <ul class="cat-list" id="catList"></ul>
+        </section>
+      </div>
+
+      <div class="overview">
+        <div class="overview-head">Overview</div>
+        <div class="overview-body">Sắp có</div>
+      </div>
+    </aside>
+
+    <!-- Calendar -->
+    <section class="main">
+      <header class="topbar">
+        <h1 class="period-label" id="periodLabel"></h1>
+        <span class="period-slash">/</span>
+        <div class="view-picker">
+          <button class="view-btn" id="viewBtn" aria-haspopup="menu" aria-expanded="false">
+            <span id="viewLabel">Year</span>
+            <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>
+          </button>
+          <div class="view-menu" id="viewMenu" role="menu" hidden></div>
+        </div>
+        <button class="arrow-btn" id="prevBtn" title="Trước" aria-label="Trước">
+          <svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>
+        </button>
+        <button class="arrow-btn" id="nextBtn" title="Sau" aria-label="Sau">
+          <svg viewBox="0 0 24 24"><path d="m12 4-1.4 1.4 5.6 5.6H4v2h12.2l-5.6 5.6L12 20l8-8z"/></svg>
+        </button>
+        <div class="spacer"></div>
+        <div class="search">
+          <svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 9.5 16a6.5 6.5 0 0 0 4.2-1.6l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg>
+          <input id="searchInput" type="text" placeholder="Tìm công việc…" />
+        </div>
+        <span class="year-stats" id="yearStats"></span>
+        <button class="soft-btn" id="todayBtn">Hôm nay</button>
+        <button class="dark-btn" id="topCreate">Tạo việc</button>
+      </header>
+
+      <main class="main-view" id="mainView"></main>
+
+      <!-- next timed task today -->
+      <button class="upcoming" id="upcoming" hidden>
+        <span class="upcoming-icon"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 10.4 3.3 3.3-1.4 1.4L11 13.2V6h2z"/></svg></span>
+        <span class="upcoming-text"><b id="upcomingTitle"></b><span id="upcomingWhen"></span></span>
+      </button>
+
+      <div class="shortcuts">
+        <button class="shortcuts-btn" id="shortcutsBtn" title="Phím tắt" aria-label="Phím tắt" aria-expanded="false">⌘</button>
+        <div class="shortcuts-pop" id="shortcutsPop" hidden>
+          <h4>Phím tắt</h4>
+          <dl>
+            <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Kỳ trước / sau</dd>
+            <dt><kbd>T</kbd></dt><dd>Hôm nay</dd>
+            <dt><kbd>D</kbd> <kbd>W</kbd> <kbd>M</kbd> <kbd>Y</kbd></dt><dd>Ngày / Tuần / Tháng / Năm</dd>
+            <dt><kbd>A</kbd></dt><dd>Schedule (các năm)</dd>
+            <dt><kbd>N</kbd></dt><dd>Tạo việc</dd>
+            <dt><kbd>Esc</kbd></dt><dd>Đóng popup</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Month to-do dialog -->
+  <div class="overlay" id="overlay" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+      <div class="dlg-head">
+        <button class="icon-btn sm" id="dlgPrev" aria-label="Tháng trước"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>
+        <h2 id="dlgTitle"></h2>
+        <button class="icon-btn sm" id="dlgNext" aria-label="Tháng sau"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button>
+        <div class="spacer"></div>
+        <button class="icon-btn" id="dlgClose" aria-label="Đóng"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button>
+      </div>
+
+      <div class="progress" id="dlgProgress">
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        <span id="progressText"></span>
+      </div>
+
+      <!-- create a task: the time is picked from coarse to fine; what is left empty means "the whole ..." -->
+      <form class="add-form" id="addForm" autocomplete="off">
+        <input id="taskInput" type="text" placeholder="Tên việc cần làm…" required maxlength="500" />
+        <select id="catSelect" title="Danh mục"></select>
+        <div class="when-grid">
+          <label><span>Năm <b>*</b></span><select id="yearSelect" title="Năm" required></select></label>
+          <label>Tháng<select id="monthSelect" title="Tháng"></select></label>
+          <label>Tuần<select id="weekSelect" title="Tuần"></select></label>
+          <label>Ngày<select id="daySelect" title="Ngày"></select></label>
+          <label>Giờ<select id="startSelect" title="Bắt đầu"></select></label>
+          <label class="end-wrap" id="endWrap">Đến<select id="endSelect" title="Kết thúc"></select></label>
+        </div>
+        <p class="when-hint" id="whenHint"></p>
+        <div class="more-fields" id="moreFields" hidden>
+          <input id="locationInput" type="text" maxlength="200" placeholder="Địa điểm" />
+          <input type="text" disabled placeholder="Người tham dự (sắp có)" />
+          <textarea id="noteInput" rows="2" maxlength="5000" placeholder="Ghi chú"></textarea>
+        </div>
+        <div class="add-foot">
+          <button type="button" class="text-btn" id="moreBtn" aria-expanded="false">+ Địa điểm, ghi chú</button>
+          <div class="spacer"></div>
+          <button type="button" class="text-btn" id="addCancel">Huỷ</button>
+          <button type="submit" class="primary-btn">Thêm</button>
+        </div>
+      </form>
+
+      <div class="filters" id="filters">
+        <button data-filter="all" class="active">Tất cả</button>
+        <button data-filter="active">Chưa xong</button>
+        <button data-filter="done">Đã xong</button>
+        <div class="spacer"></div>
+        <button id="clearDone" class="text-btn">Xoá việc đã xong</button>
+      </div>
+
+      <div class="task-list" id="taskList"></div>
+    </div>
+  </div>
+
+  <!-- One task's details: read-only first, the pencil switches to the edit form -->
+  <div class="overlay" id="detail" hidden>
+    <div class="dialog detail-dialog" role="dialog" aria-modal="true" aria-label="Chi tiết việc">
+      <div class="dlg-head">
+        <h2 class="detail-head-title" id="dtTitle"></h2>
+        <button class="icon-btn" id="dtEdit" title="Sửa" aria-label="Sửa"><svg viewBox="0 0 24 24"><path d="M3 17.2V21h3.8L17.8 9.9l-3.7-3.7zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7z"/></svg></button>
+        <button class="icon-btn" id="dtDelete" title="Xoá việc" aria-label="Xoá việc"><svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg></button>
+        <button class="icon-btn" id="dtClose" title="Đóng" aria-label="Đóng"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button>
+      </div>
+
+      <!-- read-only -->
+      <div id="dtView">
+        <div class="detail-rows">
+          <span class="detail-label">Trạng thái</span><span id="dtStatus"></span>
+          <span class="detail-label">Thời gian</span><span id="dtWhen"></span>
+          <span class="detail-label">Danh mục</span><span id="dtCatView"></span>
+          <span class="detail-label">Địa điểm</span><span id="dtLocationView"></span>
+          <span class="detail-label">Người tham dự</span><span class="detail-soon">Sắp có</span>
+          <span class="detail-label">Ghi chú</span><span id="dtNoteView" class="detail-note"></span>
+          <span class="detail-label">Tạo lúc</span><span id="dtCreated" class="detail-meta"></span>
+        </div>
+      </div>
+
+      <!-- edit -->
+      <form id="dtForm" class="detail-form" autocomplete="off" hidden>
+        <input id="dtText" class="detail-title" type="text" maxlength="500" required aria-label="Tên việc" placeholder="Tên việc" />
+        <div class="detail-rows">
+          <span class="detail-label">Trạng thái</span>
+          <div class="detail-status-edit"><span id="dtStatusDot"></span><select id="dtStatusSel" title="Trạng thái"></select></div>
+          <span class="detail-label">Thời gian</span>
+          <div class="detail-when">
+            <div class="when-grid">
+              <label>Năm<select id="dtYear" title="Năm"></select></label>
+              <label>Tháng<select id="dtMonth" title="Tháng"></select></label>
+              <label>Tuần<select id="dtWeek" title="Tuần"></select></label>
+              <label>Ngày<select id="dtDay" title="Ngày"></select></label>
+              <label>Giờ<select id="dtStart" title="Bắt đầu"></select></label>
+              <label class="end-wrap" id="dtEndWrap">Đến<select id="dtEnd" title="Kết thúc"></select></label>
+            </div>
+            <p class="when-hint" id="dtWhenHint"></p>
+          </div>
+          <span class="detail-label">Danh mục</span>
+          <div><select id="dtCat" title="Danh mục"></select></div>
+          <span class="detail-label">Địa điểm</span>
+          <input id="dtLocation" type="text" maxlength="200" placeholder="Thêm địa điểm" />
+          <span class="detail-label">Người tham dự</span>
+          <input type="text" disabled placeholder="Sắp có" />
+          <span class="detail-label top">Ghi chú</span>
+          <textarea id="dtNote" rows="4" maxlength="5000" placeholder="Thêm ghi chú"></textarea>
+        </div>
+        <div class="detail-actions">
+          <button type="button" class="text-btn" id="dtCancel">Huỷ</button>
+          <button type="submit" class="primary-btn">Lưu</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Login / register screen -->
+  <div class="auth" id="auth" hidden>
+    <form class="auth-card" id="authForm" autocomplete="on">
+      <div class="auth-logo">
+        <div class="rail-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <span>Todos</span>
+      </div>
+      <h2 id="authTitle">Đăng nhập</h2>
+      <label>Email
+        <input id="authEmail" type="email" autocomplete="email" required />
+      </label>
+      <label>Mật khẩu
+        <input id="authPassword" type="password" autocomplete="current-password" required minlength="1" />
+      </label>
+      <p class="auth-error" id="authError" hidden></p>
+      <button type="submit" class="primary-btn" id="authSubmit">Đăng nhập</button>
+      <p class="auth-switch">
+        <span id="authSwitchText">Chưa có tài khoản?</span>
+        <button type="button" class="text-btn" id="authSwitch">Đăng ký</button>
+      </p>
+    </form>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

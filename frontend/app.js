@@ -1,0 +1,1457 @@
+// ===== Calendar To-do — vanilla JS frontend talking to the FastAPI backend =====
+
+const MONTHS = ["January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"];
+const MONTHS_SHORT = MONTHS.map((m) => m.slice(0, 3));
+const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+const PALETTE = ["#ad8ee8", "#e66f6f", "#5fc77a", "#f2a250", "#4a8ff7",
+  "#e7c65a", "#e06c9f", "#9bd16b", "#4fc3d9", "#c58af9"];
+const HOUR_PX = 88;          // must match --hour in style.css
+const CARD_MAX_TASKS = 5;    // lines per month card in Year view; more than this collapses into an "x công việc khác" line
+const CELL_MAX_TASKS = 3;    // lines per Month cell; more "Cả ngày" tasks than this collapse the same way
+const WEEK_MAX_TASKS = 5;    // "Cả tuần" tasks in the Week view's top row
+// A task's status shows as the dot before its name; its category colours the text and its box.
+const STATUSES = [
+  { id: "todo", label: "Cần làm", color: "#f2c230" },
+  { id: "doing", label: "Đang làm", color: "#2fb866" },
+  { id: "done", label: "Hoàn thành", color: "#3b82f6" },
+  { id: "delayed", label: "Trễ hạn", color: "#ef4444" },
+];
+const statusOf = (t) => STATUSES.find((s) => s.id === t.status) || STATUSES[0];
+
+// ---------- State ----------
+const today = new Date();
+let user = null;
+let state = { cats: [], tasks: {} };   // tasks: { "YYYY-MM": [task, ...] }; whole-year tasks under "YYYY-00"
+let view = "year";                     // "schedule" (years) | "year" | "month" | "week" | "day"
+let cursor = startOfDay(today);        // the date the current view is built around
+let dlg = null;                        // open task dialog, see openDialog()
+let filter = "all";
+let search = "";
+let authMode = "login";
+let detailId = null;                   // task shown in the detail popup
+
+function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const keyOf = (y, m) => `${y}-${String(m + 1).padStart(2, "0")}`;
+const keyOfDate = (d) => keyOf(d.getFullYear(), d.getMonth());
+const yearKey = (y) => `${y}-00`;
+const tasksOf = (k) => (state.tasks[k] ||= []);
+const catById = (id) => state.cats.find((c) => c.id === id) || { color: "#9aa0a6", name: "Không có", visible: true };
+const isVisible = (t) => catById(t.cat).visible;
+const matchesSearch = (t) => !search || t.text.toLowerCase().includes(search);
+const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
+const isToday = (y, m, d) => y === today.getFullYear() && m === today.getMonth() && d === today.getDate();
+const $ = (id) => document.getElementById(id);
+
+// ---------- Time helpers ----------
+const pad = (n) => String(n).padStart(2, "0");
+const toMin = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
+const toHHMM = (min) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+
+// 8:00 -> "8", 10:30 -> "10:30" (+ "am"/"pm" when withSuffix)
+function fmtClock(min, withSuffix = true) {
+  const h = Math.floor(min / 60) % 24, m = min % 60;
+  return `${h % 12 || 12}${m ? ":" + pad(m) : ""}${withSuffix ? (h < 12 ? "am" : "pm") : ""}`;
+}
+// "8 – 9am", "11:30am – 12:30pm"
+function fmtRange(s, e) {
+  const am = (x) => Math.floor(x / 60) % 24 < 12;
+  return am(s) === am(e) ? `${fmtClock(s, false)} – ${fmtClock(e)}` : `${fmtClock(s)} – ${fmtClock(e)}`;
+}
+// Minutes of a timed task; a task without an end time lasts one hour.
+function span(t) {
+  const s = toMin(t.start);
+  return [s, t.end ? toMin(t.end) : Math.min(s + 60, 24 * 60)];
+}
+function tzLabel() {
+  const off = -new Date().getTimezoneOffset(), a = Math.abs(off);
+  return `GMT${off >= 0 ? "+" : "-"}${Math.floor(a / 60)}${a % 60 ? ":" + pad(a % 60) : ""}`;
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k === "style") node.style.cssText = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c != null) node.append(c);
+  return node;
+}
+
+// ---------- API ----------
+class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+async function api(path, { method = "GET", body } = {}) {
+  const res = await fetch("/api" + path, {
+    method,
+    credentials: "same-origin",
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const d = data?.detail;
+    const msg = typeof d === "string" ? d : Array.isArray(d) ? d.map((x) => x.msg).join(", ") : res.statusText;
+    if (res.status === 401 && user) showAuth();   // session expired
+    throw new ApiError(res.status, msg);
+  }
+  return data;
+}
+
+// Runs an action and shows any error as a toast.
+async function run(fn) {
+  try { await fn(); }
+  catch (e) { if (!(e instanceof ApiError && e.status === 401)) toast(e.message || "Có lỗi xảy ra"); }
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 3500);
+}
+
+// A task is set on a whole year (no month), a whole month, a week (row of the month calendar), a day,
+// or a time on a day.
+const fromApi = (t) => ({
+  id: t.id, text: t.text, done: t.done, week: t.week, day: t.day, cat: t.category_id,
+  year: t.year, month: t.month, created: Date.parse(t.created_at),
+  start: t.start_time ? t.start_time.slice(0, 5) : null,
+  end: t.end_time ? t.end_time.slice(0, 5) : null,
+  location: t.location, note: t.note, status: t.status || (t.done ? "done" : "todo"),
+});
+
+const taskKey = (t) => keyOf(t.year, (t.month || 0) - 1);   // no month -> "YYYY-00"
+const levelOf = (t) => (t.month == null ? "year" : t.day ? "day" : t.week ? "week" : "month");
+
+function putTask(t) {
+  const list = tasksOf(taskKey(t));
+  const i = list.findIndex((x) => x.id === t.id);
+  if (i >= 0) list[i] = t; else list.push(t);
+}
+
+function dropTask(t) {
+  const k = taskKey(t);
+  state.tasks[k] = tasksOf(k).filter((x) => x.id !== t.id);
+}
+
+async function loadAll() {
+  const [cats, tasks] = await Promise.all([api("/categories"), api("/tasks")]);
+  state = { cats, tasks: {} };
+  for (const t of tasks) putTask(fromApi(t));
+  renderAll();
+}
+
+async function patchTask(t, changes) {
+  const next = fromApi(await api(`/tasks/${t.id}`, { method: "PATCH", body: changes }));
+  dropTask(t);   // it may have moved to another month or year
+  putTask(next);
+  renderAll();
+}
+
+
+// Visible tasks set on a given date (searched, category filter applied).
+function tasksOnDate(date) {
+  return (state.tasks[keyOfDate(date)] || [])
+    .filter((t) => t.day === date.getDate() && isVisible(t) && matchesSearch(t))
+    .sort(byDayOrder);
+}
+
+// Weeks: row w of month m's Sunday-first calendar starts on monthWeekStart(y, m, w).
+const weeksIn = (y, m) => Math.ceil((new Date(y, m, 1).getDay() + daysIn(y, m)) / 7);
+const monthWeekStart = (y, m, w) => addDays(weekStart(new Date(y, m, 1)), (w - 1) * 7);
+const WEEK_MS = 7 * 864e5;
+// the row of its own month's calendar a date sits in
+const weekRow = (d) => Math.round((weekStart(d) - weekStart(new Date(d.getFullYear(), d.getMonth(), 1))) / WEEK_MS) + 1;
+
+// "Cả tuần" tasks of the week starting on `sunday`. A week spanning two months is a row of both.
+function weekTasks(sunday) {
+  const refs = [];
+  for (const d of [sunday, addDays(sunday, 6)]) {
+    const y = d.getFullYear(), m = d.getMonth();
+    if (!refs.some((r) => r.y === y && r.m === m)) refs.push({ y, m, w: Math.round((sunday - weekStart(new Date(y, m, 1))) / WEEK_MS) + 1 });
+  }
+  return refs.flatMap((r) => (state.tasks[keyOf(r.y, r.m)] || []).filter((t) => !t.day && t.week === r.w && isVisible(t)));
+}
+
+// "1–7/2", "29/3–4/4"
+function fmtSpan(sunday) {
+  const sat = addDays(sunday, 6);
+  return sunday.getMonth() === sat.getMonth()
+    ? `${sunday.getDate()}–${sat.getDate()}/${sat.getMonth() + 1}`
+    : `${sunday.getDate()}/${sunday.getMonth() + 1}–${sat.getDate()}/${sat.getMonth() + 1}`;
+}
+
+// "1 – 7 February 2026", "29 Jan – 4 Feb 2026", "28 Dec 2025 – 3 Jan 2026"
+function weekLabel(a) {
+  const b = addDays(a, 6);
+  if (a.getMonth() === b.getMonth()) return `${a.getDate()} – ${b.getDate()} ${MONTHS[a.getMonth()]} ${a.getFullYear()}`;
+  if (a.getFullYear() === b.getFullYear()) {
+    return `${a.getDate()} ${MONTHS_SHORT[a.getMonth()]} – ${b.getDate()} ${MONTHS_SHORT[b.getMonth()]} ${b.getFullYear()}`;
+  }
+  return `${a.getDate()} ${MONTHS_SHORT[a.getMonth()]} ${a.getFullYear()} – ${b.getDate()} ${MONTHS_SHORT[b.getMonth()]} ${b.getFullYear()}`;
+}
+
+// Unfinished first, then by day (whole-month tasks first), then oldest first.
+const byCardOrder = (a, b) => a.done - b.done || (a.day || 0) - (b.day || 0) || a.created - b.created;
+// Within a day: untimed first, then by start time.
+const byDayOrder = (a, b) => (a.start ? toMin(a.start) : -1) - (b.start ? toMin(b.start) : -1) || a.created - b.created;
+
+// ---------- Auth ----------
+function showAuth() {
+  user = null;
+  state = { cats: [], tasks: {} };
+  closeDialog();
+  closeDetail();
+  $("accountMenu").hidden = true;
+  $("auth").hidden = false;
+  setAuthMode(authMode);
+  renderAll();
+  $("authEmail").focus();
+}
+
+async function enterApp(u) {
+  user = u;
+  $("auth").hidden = true;
+  $("avatarBtn").textContent = u.email[0];
+  $("avatarBtn").title = u.email;
+  $("accountEmail").textContent = u.email;
+  await loadAll();
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const login = mode === "login";
+  $("authTitle").textContent = login ? "Đăng nhập" : "Tạo tài khoản";
+  $("authSubmit").textContent = login ? "Đăng nhập" : "Đăng ký";
+  $("authSwitchText").textContent = login ? "Chưa có tài khoản?" : "Đã có tài khoản?";
+  $("authSwitch").textContent = login ? "Đăng ký" : "Đăng nhập";
+  $("authPassword").minLength = login ? 1 : 8;
+  $("authPassword").autocomplete = login ? "current-password" : "new-password";
+  $("authPassword").placeholder = login ? "" : "Ít nhất 8 ký tự";
+  $("authError").hidden = true;
+}
+
+$("authSwitch").onclick = () => setAuthMode(authMode === "login" ? "register" : "login");
+
+$("authForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("authSubmit");
+  btn.disabled = true;
+  $("authError").hidden = true;
+  try {
+    const u = await api(`/auth/${authMode}`, {
+      method: "POST",
+      body: { email: $("authEmail").value.trim(), password: $("authPassword").value },
+    });
+    $("authPassword").value = "";
+    await enterApp(u);
+  } catch (err) {
+    $("authError").textContent = err.message;
+    $("authError").hidden = false;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("avatarBtn").onclick = (e) => { e.stopPropagation(); $("accountMenu").hidden = !$("accountMenu").hidden; };
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".account")) $("accountMenu").hidden = true;
+  if (!e.target.closest(".view-picker")) toggleViewMenu(false);
+  if (!e.target.closest(".shortcuts")) $("shortcutsPop").hidden = true;
+});
+$("logoutBtn").onclick = () => run(async () => {
+  await api("/auth/logout", { method: "POST" });
+  showAuth();
+});
+
+// ---------- Views: navigation ----------
+const VIEWS = [
+  { id: "day", label: "Day", key: "d" },
+  { id: "week", label: "Week", key: "w" },
+  { id: "month", label: "Month", key: "m" },
+  { id: "year", label: "Year", key: "y" },
+  { id: "schedule", label: "Schedule", key: "a" },   // 12 years, one card each
+];
+const schedStart = () => cursor.getFullYear() - 4;   // first year on the Schedule page
+
+// Switching view without a date: today if it is in the period on screen, else the start of that period.
+function setView(id, date) {
+  if (!date && id !== view) {
+    const [a, b] = shownRange();
+    const now = startOfDay(new Date());
+    date = now >= a && now <= b ? now : a;
+  }
+  view = id;
+  if (date) cursor = startOfDay(date);
+  renderViewMenu();
+  renderMain();
+}
+
+// First and last day of the period on screen.
+function shownRange() {
+  const y = cursor.getFullYear(), m = cursor.getMonth();
+  if (view === "schedule") return [new Date(schedStart(), 0, 1), new Date(schedStart() + 11, 11, 31)];
+  if (view === "year") return [new Date(y, 0, 1), new Date(y, 11, 31)];
+  if (view === "month") return [new Date(y, m, 1), new Date(y, m, daysIn(y, m))];
+  if (view === "week") return [weekStart(cursor), addDays(weekStart(cursor), 6)];
+  return [cursor, cursor];
+}
+
+// The second half of the title, which opens the view menu: "Day", "Week", "Month", "Year".
+function viewLabel() {
+  return VIEWS.find((v) => v.id === view).label;
+}
+
+function renderViewMenu() {
+  $("viewLabel").textContent = viewLabel();
+  $("viewMenu").replaceChildren(...VIEWS.map((v) => el("button", {
+    role: "menuitemradio",
+    "aria-checked": v.id === view ? "true" : "false",
+    class: v.id === view ? "active" : "",
+    onclick: () => { toggleViewMenu(false); setView(v.id); },
+  }, el("span", {}, v.label), el("kbd", {}, v.key.toUpperCase()))));
+}
+
+function toggleViewMenu(open = $("viewMenu").hidden) {
+  $("viewMenu").hidden = !open;
+  $("viewBtn").setAttribute("aria-expanded", String(open));
+}
+
+const weekStart = (d) => addDays(d, -d.getDay());   // weeks start on Sunday
+
+// Moves the cursor one period back (-1) or forward (+1).
+function shift(dir) {
+  const y = cursor.getFullYear(), m = cursor.getMonth(), d = cursor.getDate();
+  if (view === "schedule" || view === "year") {
+    const ny = y + dir * (view === "schedule" ? 12 : 1);
+    cursor = new Date(ny, m, Math.min(d, daysIn(ny, m)));
+  }
+  else if (view === "month") {
+    const t = new Date(y, m + dir, 1);
+    cursor = new Date(t.getFullYear(), t.getMonth(), Math.min(d, daysIn(t.getFullYear(), t.getMonth())));
+  } else cursor = addDays(cursor, (view === "week" ? 7 : 1) * dir);
+  renderMain();
+}
+
+// First half of the title: the day, week, month, year or years being shown.
+function periodLabel() {
+  const y = cursor.getFullYear(), m = cursor.getMonth();
+  if (view === "schedule") return `${schedStart()} – ${schedStart() + 11}`;
+  if (view === "year") return String(y);
+  // "Sun 1 February 2026"
+  if (view === "day") return `${WEEKDAYS_LONG[cursor.getDay()].slice(0, 3)} ${cursor.getDate()} ${MONTHS[m]} ${y}`;
+  if (view !== "week") return `${MONTHS[m]} ${y}`;
+  return weekLabel(weekStart(cursor));
+}
+
+function renderMain() {
+  const main = $("mainView");
+  const prevScroll = main.querySelector(".tg-body")?.scrollTop;
+
+  $("periodLabel").textContent = periodLabel();
+  $("viewLabel").textContent = viewLabel();
+  renderUpcoming();
+  const unit = { schedule: "12 năm", year: "Năm", month: "Tháng", week: "Tuần", day: "Ngày" }[view];
+  $("prevBtn").title = `${unit} trước`;
+  $("nextBtn").title = `${unit} sau`;
+
+  if (view === "schedule") main.replaceChildren(renderSchedule());
+  else if (view === "year") main.replaceChildren(renderYear());
+  else if (view === "month") main.replaceChildren(renderMonthView());
+  else {
+    const days = view === "week" ? Array.from({ length: 7 }, (_, i) => addDays(weekStart(cursor), i)) : [cursor];
+    main.replaceChildren(renderTimeGrid(days));
+    const body = main.querySelector(".tg-body");
+    // keep the scroll position on re-render; otherwise start around the current hour (or 7 AM)
+    const showsToday = days.some((d) => sameDay(d, new Date()));
+    body.scrollTop = prevScroll ?? Math.max(0, (showsToday ? Math.floor(nowMin() / 60) - 2 : 7) * HOUR_PX);
+  }
+
+  // remaining tasks in the cursor's year
+  const y = cursor.getFullYear();
+  let left = (state.tasks[yearKey(y)] || []).filter((t) => !t.done && isVisible(t)).length;
+  for (let m = 0; m < 12; m++) left += (state.tasks[keyOf(y, m)] || []).filter((t) => !t.done && isVisible(t)).length;
+  $("yearStats").textContent = `${left} việc còn lại`;
+}
+
+// ---------- Schedule (years) and Year views: a grid of cards ----------
+// One card: name, done/total, its tasks (finished ones at the bottom; too many collapse into an
+// "x công việc khác" line that opens the list popup) and "+ Thêm mới". A click opens the period.
+function taskCard({ name, title, list, current, onOpen, onMore, onAdd }) {
+  const done = list.filter((t) => t.done).length;
+  const shown = list.filter(matchesSearch).sort(byCardOrder);
+  const head = el("div", { class: "month-head" },
+    el("span", { class: "month-name" }, name),
+    list.length ? el("span", { class: "month-badge" + (done === list.length ? " all-done" : "") }, `${done}/${list.length}`) : null,
+    list.length ? el("div", { class: "month-bar" }, el("div", { style: `width:${(done / list.length) * 100}%` })) : null,
+  );
+  const cut = shown.length > CARD_MAX_TASKS;
+  const items = el("ul", { class: "card-tasks" },
+    (cut ? shown.slice(0, CARD_MAX_TASKS - 1) : shown).map((t) => renderCardTask(t)),
+    cut ? el("li", {}, el("button", {
+      class: "card-more", title: `Xem tất cả ${shown.length} việc`,
+      onclick: (e) => { e.stopPropagation(); onMore(); },
+    }, `${shown.length - (CARD_MAX_TASKS - 1)} công việc khác`)) : null,
+  );
+  const empty = !shown.length && search ? el("div", { class: "card-empty" }, "Không có việc khớp") : null;
+  return el("section", {
+    class: "month-card" + (current ? " current" : ""), tabindex: 0, title,
+    onclick: onOpen,
+    onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(); },
+  }, head, items, empty, addButton(onAdd));
+}
+
+// Schedule: 12 years, each card listing its "Cả năm" tasks.
+function renderSchedule() {
+  const grid = el("div", { class: "year-grid" });
+  for (let y = schedStart(); y < schedStart() + 12; y++) {
+    const current = y === today.getFullYear();
+    grid.append(taskCard({
+      name: String(y), title: `Xem năm ${y}`, current,
+      list: (state.tasks[yearKey(y)] || []).filter(isVisible),
+      onOpen: () => setView("year", current ? today : new Date(y, 0, 1)),
+      onMore: () => openList("year", new Date(y, 0, 1)),
+      onAdd: () => openCreate({ y }),
+    }));
+  }
+  return grid;
+}
+
+// Year: 12 months, each card listing its "Cả tháng" tasks.
+function renderYear() {
+  const year = cursor.getFullYear();
+  const grid = el("div", { class: "year-grid" });
+  for (let m = 0; m < 12; m++) {
+    // Clicking a month opens its Month view (today's date when it is the current month).
+    const current = year === today.getFullYear() && m === today.getMonth();
+    grid.append(taskCard({
+      name: MONTHS[m], title: `Xem ${MONTHS[m]}`, current,
+      list: (state.tasks[keyOf(year, m)] || []).filter((t) => levelOf(t) === "month" && isVisible(t)),
+      onOpen: () => setView("month", current ? today : new Date(year, m, 1)),
+      onMore: () => openList("month", new Date(year, m, 1)),
+      onAdd: () => openCreate({ y: year, m }),
+    }));
+  }
+  return grid;
+}
+
+// A whole-month task in a Year card; clicking it opens its details.
+function renderCardTask(t) {
+  return el("li", {
+    class: "card-task tbox" + (t.done ? " done" : ""), title: `${t.text} · ${statusOf(t).label}`,
+    style: `--c:${catById(t.cat).color}`,
+    onclick: (e) => { e.stopPropagation(); openDetail(t); },
+  },
+    statusIcon(t),
+    el("span", { class: "card-task-text" }, t.text),
+  );
+}
+
+// Status icons (drawn in the status colour): todo = spinner, doing = half-done ring with a tick,
+// done = filled circle with a tick, delayed = filled circle with "!".
+const SPINNER = Array.from({ length: 8 }, (_, i) =>
+  `<line x1="12" y1="2.6" x2="12" y2="6.6" transform="rotate(${i * 45} 12 12)" stroke-opacity="${(1 - i * 0.1).toFixed(2)}"/>`).join("");
+const STATUS_SVG = {
+  todo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">${SPINNER}</svg>`,
+  doing: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+    <path d="M12 2.5a9.5 9.5 0 0 1 0 19"/>
+    <path d="M12 21.5a9.5 9.5 0 0 1 0-19" stroke-dasharray="2.3 2.5" stroke-opacity=".5"/>
+    <path d="m7.9 12.1 2.9 2.9 5.4-5.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  done: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="currentColor"/>
+    <path d="m7.6 12.3 3 3 5.8-5.8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  delayed: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="currentColor"/>
+    <path d="M12 6.6v7" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.55" fill="#fff"/></svg>`,
+};
+
+function statusSvg(id) {
+  const st = STATUSES.find((x) => x.id === id) || STATUSES[0];
+  const span = el("span", { class: "status-icon", style: `color:${st.color}`, "aria-hidden": "true" });
+  span.innerHTML = STATUS_SVG[st.id];   // fixed markup above, no user data
+  return span;
+}
+
+// The status icon before a task's name; a click opens a menu to change the status.
+function statusIcon(t, { interactive = true } = {}) {
+  const st = statusOf(t);
+  if (!interactive) return statusSvg(st.id);
+  const btn = el("button", {
+    type: "button", class: "status-btn", title: `${st.label} · đổi trạng thái`, "aria-label": `Trạng thái: ${st.label}`,
+    onmousedown: (e) => e.stopPropagation(),
+    onclick: (e) => {
+      e.stopPropagation();
+      if (menuClosed.anchor === btn && Date.now() - menuClosed.at < 300) return;   // second click closes
+      openMenu(btn, STATUSES.map((x) => ({ label: x.label, icon: statusSvg(x.id), selected: x.id === st.id })), (i) => {
+        const status = STATUSES[i].id;
+        if (status !== st.id) run(() => patchTask(t, { status }).catch((err) => { renderAll(); throw err; }));
+      });
+    },
+  }, statusSvg(st.id));
+  return btn;
+}
+
+// "+ Thêm mới": opens the month dialog, whose add form has every field.
+function addButton(onAdd, label = "+ Thêm mới") {
+  return el("button", { class: "card-add", onclick: (e) => { e.stopPropagation(); onAdd(); } }, label);
+}
+
+// ---------- Month view ----------
+function renderMonthView() {
+  const y = cursor.getFullYear(), m = cursor.getMonth(), key = keyOf(y, m);
+
+  // day cells only show the date; a click opens the week holding that day
+  const first = new Date(y, m, 1);
+  const weeks = Math.ceil((first.getDay() + daysIn(y, m)) / 7);
+  const start = weekStart(first);
+  const grid = el("div", { class: "mv-grid", style: `grid-template-rows: repeat(${weeks}, minmax(150px, auto))` });
+
+  for (let i = 0; i < weeks * 7; i++) {
+    const date = addDays(start, i);
+    const d = date.getDate();
+    const goWeek = () => setView("week", date);
+    grid.append(el("div", {
+      class: "mv-cell" + (date.getMonth() !== m ? " out" : ""),
+      title: "Xem tuần này", tabindex: 0,
+      onclick: goWeek,
+      onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) goWeek(); },
+    },
+      el("span", { class: "mv-date" + (sameDay(date, today) ? " today" : "") }, d === 1 ? `${MONTHS_SHORT[date.getMonth()]} 1` : String(d)),
+      allDayItems(date),
+    ));
+  }
+
+  return el("div", { class: "month-view" },
+    el("div", { class: "mv-weekdays" }, WEEKDAYS.map((w) => el("div", {}, w))),
+    grid,
+  );
+}
+
+// A Month cell's "Cả ngày" tasks, like a Year card: too many collapse into an "x công việc khác" line that opens
+// the day's task popup; "+ Thêm mới" at the bottom adds a task to that day.
+function allDayItems(date) {
+  const tasks = tasksOnDate(date).filter((t) => !t.start).sort((a, b) => a.done - b.done || a.created - b.created);
+  const cut = tasks.length > CELL_MAX_TASKS;
+  return [
+    ...(cut ? tasks.slice(0, CELL_MAX_TASKS - 1) : tasks).map(taskChip),
+    cut ? el("button", { class: "mv-dots cell", title: `Xem tất cả ${tasks.length} việc`, onclick: (e) => { e.stopPropagation(); openList("day", date); } }, `${tasks.length - (CELL_MAX_TASKS - 1)} công việc khác`) : null,
+    el("button", {
+      class: "cell-add", title: "Thêm việc vào ngày này",
+      onclick: (e) => { e.stopPropagation(); openCreate(whenOfDate(date)); },
+    }, "+ Thêm mới"),
+  ];
+}
+
+// A task as a small tinted box (Month cells, the Week view's "Cả tuần" row); a click opens its details.
+function taskChip(t) {
+  return el("div", {
+    class: "mv-item tbox" + (t.done ? " done" : ""), style: `--c:${catById(t.cat).color}`,
+    title: `${t.text} · ${statusOf(t).label}`,
+    onclick: (e) => { e.stopPropagation(); openDetail(t); },
+  }, statusIcon(t), el("span", {}, t.text));
+}
+
+// ---------- Week / Day view ----------
+function renderTimeGrid(days) {
+  const n = days.length;
+  const root = el("div", { class: "tg" + (n === 1 ? " single" : ""), style: `--days:${n}` });
+
+  root.append(el("div", { class: "tg-head" },
+    el("div", { class: "tg-tz" }, tzLabel()),
+    days.map((d) => el("button", {
+      class: "tg-dayhead" + (sameDay(d, today) ? " today" : ""),
+      title: "Xem ngày",
+      onclick: () => setView("day", d),
+    }, el("span", { class: "num" }, pad(d.getDate())), el("span", { class: "wd" }, WEEKDAYS[d.getDay()]))),
+  ));
+
+  // Week: the "Cả tuần" tasks in a row above the hours (only when there are some)
+  if (n === 7) {
+    const wt = weekTasks(days[0]).filter(matchesSearch).sort(byCardOrder);
+    const cut = wt.length > WEEK_MAX_TASKS;
+    if (wt.length) root.append(el("div", { class: "tg-week" },
+      el("div", { class: "tg-week-label" }, "Cả tuần"),
+      el("div", { class: "tg-week-items" },
+        (cut ? wt.slice(0, WEEK_MAX_TASKS - 1) : wt).map(taskChip),
+        cut ? el("button", { class: "mv-dots cell", onclick: () => openList("week", days[0]) }, `${wt.length - (WEEK_MAX_TASKS - 1)} công việc khác`) : null,
+      ),
+    ));
+  }
+
+  const grid = el("div", { class: "tg-grid" },
+    el("div", { class: "tg-gutter" }, Array.from({ length: 23 }, (_, i) => {
+      const h = i + 1;
+      return el("span", { style: `top:${h * HOUR_PX}px`, "data-min": h * 60 }, h === 12 ? "noon" : `${h % 12} ${h < 12 ? "am" : "pm"}`);
+    })),
+  );
+
+  for (const d of days) {
+    const col = el("div", { class: "tg-col", title: "Nhấn để thêm việc vào giờ này" });
+    // click an empty slot: open the add form at that half hour
+    col.addEventListener("click", (e) => {
+      const y = e.clientY - col.getBoundingClientRect().top;
+      const start = Math.min(Math.floor((y / HOUR_PX) * 2) * 30, 23 * 60 + 30);
+      openCreate({ ...whenOfDate(d), start, end: Math.min(start + 60, DAY_END) });
+    });
+
+    for (const ev of layoutEvents(tasksOnDate(d).filter((t) => t.start))) {
+      const t = ev.task;
+      const top = (ev.start / 60) * HOUR_PX;
+      const height = Math.max(((ev.end - ev.start) / 60) * HOUR_PX - 4, 24);
+      const short = height < 56;
+      col.append(el("div", {
+        class: "tg-event" + (t.done ? " done" : "") + (short ? " short" : ""),
+        style: `--c:${catById(t.cat).color}; top:${top + 2}px; height:${height}px;` +
+          `left:calc(${(ev.col / ev.cols) * 100}% + 5px); width:calc(${100 / ev.cols}% - 10px)`,
+        title: `${t.text}\n${fmtRange(ev.start, ev.end)} · ${statusOf(t).label}`,
+        onclick: (e) => { e.stopPropagation(); openDetail(t); },
+      },
+        el("div", { class: "title" }, statusIcon(t), t.text),
+        short ? null : el("div", {}, fmtClock(ev.start)),
+      ));
+    }
+
+    grid.append(col);
+  }
+
+  // the "now" line runs across every day, with the time in the gutter
+  if (days.some((d) => sameDay(d, new Date()))) {
+    grid.append(el("div", { class: "tg-now" }), el("div", { class: "tg-now-label" }));
+    placeNow(grid);
+  }
+
+  root.append(el("div", { class: "tg-body" }, grid));
+  return root;
+}
+
+// Side-by-side columns for overlapping events (greedy, per cluster of overlaps).
+function layoutEvents(tasks) {
+  const events = tasks.map((task) => { const [start, end] = span(task); return { task, start, end }; })
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  let cluster = [], clusterEnd = -1;
+  const flush = () => {
+    const colEnds = [];
+    for (const ev of cluster) {
+      let i = colEnds.findIndex((end) => end <= ev.start);
+      if (i < 0) { i = colEnds.length; colEnds.push(0); }
+      colEnds[i] = ev.end;
+      ev.col = i;
+    }
+    for (const ev of cluster) ev.cols = colEnds.length;
+    cluster = [];
+  };
+  for (const ev of events) {
+    if (cluster.length && ev.start >= clusterEnd) { flush(); clusterEnd = -1; }
+    cluster.push(ev);
+    clusterEnd = Math.max(clusterEnd, ev.end);
+  }
+  if (cluster.length) flush();
+  return events;
+}
+
+function placeNow(grid) {
+  const min = nowMin(), top = `${(min / 60) * HOUR_PX}px`;
+  grid.querySelector(".tg-now").style.top = top;
+  const label = grid.querySelector(".tg-now-label");
+  label.style.top = top;
+  label.textContent = fmtClock(min);
+  // hide the hour label the time would sit on
+  for (const s of grid.querySelectorAll(".tg-gutter span")) s.classList.toggle("near-now", Math.abs(Number(s.dataset.min) - min) < 20);
+}
+
+// keep the "now" line and the upcoming card current
+setInterval(() => {
+  const grid = document.querySelector(".tg-grid");
+  if (grid?.querySelector(".tg-now")) placeNow(grid);
+  renderUpcoming();
+}, 60_000);
+
+// ---------- Upcoming: the next timed task today ----------
+function renderUpcoming() {
+  const now = nowMin();
+  // only over the hour grids, where it does not cover any list
+  const next = user && (view === "week" || view === "day") && tasksOnDate(new Date())
+    .filter((t) => t.start && !t.done && span(t)[1] > now)
+    .sort(byDayOrder)[0];
+  $("upcoming").hidden = !next;
+  if (!next) return;
+  const [s, e] = span(next);
+  $("upcomingTitle").textContent = next.text;
+  $("upcomingWhen").textContent = s <= now ? `Đang diễn ra · đến ${fmtClock(e)}` : `Sắp diễn ra · ${fmtRange(s, e)}`;
+  $("upcoming").onclick = () => openDetail(next);
+}
+
+// ---------- Todos panel ----------
+// One card: the title is a dropdown to pick a scope (this day / week / month / year); the list shows the
+// tasks set on exactly that scope: today's tasks (all-day and timed), this week's "Cả tuần" tasks,
+// this month's "Cả tháng" tasks or this year's "Cả năm" tasks. "+ Todo" adds a task to that scope.
+const SIDE_SCOPES = [
+  { id: "day", title: "Ngày này" },
+  { id: "week", title: "Tuần này" },
+  { id: "month", title: "Tháng này" },
+  { id: "year", title: "Năm này" },
+];
+let sideScope = SIDE_SCOPES.some((x) => x.id === localStorage.getItem("sideScope")) ? localStorage.getItem("sideScope") : "week";
+let sideOpen = true;
+
+// tasks, the label next to the title, the body of a quick add, and a "when" label per task
+function sideScopeData(scope) {
+  const now = startOfDay(new Date());
+  const y = now.getFullYear(), m = now.getMonth();
+  const order = (a, b) => a.done - b.done || byDayOrder(a, b);
+  const of = (key, level) => (state.tasks[key] || []).filter((t) => levelOf(t) === level && isVisible(t)).sort(order);
+  if (scope === "day") return {
+    tasks: (state.tasks[keyOfDate(now)] || []).filter((t) => t.day === now.getDate() && isVisible(t)).sort(order),
+    sub: `${WD_SHORT[now.getDay()]}, ${now.getDate()}/${m + 1}`,
+    body: { year: y, month: m + 1, day: now.getDate() },
+    when: (t) => (t.start ? fmtClock(toMin(t.start)) : "Cả ngày"),
+  };
+  if (scope === "week") return {
+    tasks: weekTasks(weekStart(now)).sort(order),
+    sub: fmtSpan(weekStart(now)),
+    body: { year: y, month: m + 1, week: weekRow(now) },
+  };
+  if (scope === "month") return { tasks: of(keyOf(y, m), "month"), sub: MONTHS[m], body: { year: y, month: m + 1 } };
+  return { tasks: of(yearKey(y), "year"), sub: String(y), body: { year: y } };
+}
+
+function renderSide() {
+  const card = $("todoCard");
+  if (!card) return;
+  const meta = SIDE_SCOPES.find((x) => x.id === sideScope);
+  const data = sideScopeData(sideScope);
+  card.dataset.open = String(sideOpen);
+  // the title opens a menu of the four scopes
+  const picker = el("button", {
+    class: "side-scope", "aria-haspopup": "listbox", title: "Chọn phạm vi",
+    onmousedown: (e) => e.stopPropagation(),
+    onclick: (e) => {
+      e.stopPropagation();
+      if (menuClosed.anchor === picker && Date.now() - menuClosed.at < 300) return;   // second click closes
+      openMenu(picker, SIDE_SCOPES.map((x) => ({ label: x.title, selected: x.id === sideScope })), (i) => {
+        sideScope = SIDE_SCOPES[i].id;
+        localStorage.setItem("sideScope", sideScope);
+        sideOpen = true;
+        renderSide();
+        $("todoCard").querySelector(".side-scope")?.focus();
+      });
+    },
+  }, el("h3", {}, meta.title), el("span", { class: "chev", "aria-hidden": "true" }, "▾"));
+  const head = el("div", { class: "side-card-head" },
+    picker,
+    el("span", { class: "sub" }, data.sub),
+    el("button", {
+      class: "side-toggle", "aria-expanded": String(sideOpen), title: sideOpen ? "Thu gọn" : "Mở",
+      onclick: () => { sideOpen = !sideOpen; renderSide(); },
+    }, sideOpen ? "−" : "+"),
+  );
+  if (!sideOpen) return card.replaceChildren(head);
+
+  const input = el("input", {
+    type: "text", placeholder: "Todo", maxlength: 500, "aria-label": `Thêm việc vào ${meta.title.toLowerCase()}`,
+    onkeydown: (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); e.target.value = ""; e.target.blur(); }
+      if (e.key !== "Enter" || !e.target.value.trim()) return;
+      const text = e.target.value.trim();
+      e.target.value = "";
+      run(async () => {
+        putTask(fromApi(await api("/tasks", { method: "POST", body: { text, ...data.body } })));
+        renderAll();
+        card.querySelector(".side-add input")?.focus();
+      });
+    },
+  });
+  card.replaceChildren(head,
+    data.tasks.length ? el("ul", { class: "side-list" }, data.tasks.map((t) => el("li", { class: "tbox" + (t.done ? " done" : ""), style: `--c:${catById(t.cat).color}` },
+      statusIcon(t),
+      el("button", { class: "side-text", title: t.text, onclick: () => openDetail(t) }, t.text),
+      data.when ? el("span", { class: "side-when" }, data.when(t)) : null,
+    ))) : el("div", { class: "side-empty" }, "Chưa có việc nào"),
+    el("label", { class: "side-add" }, el("span", { class: "plus" }, "+"), input),
+  );
+}
+
+function renderCats() {
+  const counts = {};
+  for (const list of Object.values(state.tasks)) for (const t of list) if (!t.done) counts[t.cat] = (counts[t.cat] || 0) + 1;
+
+  $("catList").replaceChildren(...state.cats.map((c) => {
+    const id = "cat-" + c.id;
+    return el("li", {},
+      el("input", {
+        type: "checkbox", id, class: "cat-check", style: `--c:${c.color}`, checked: c.visible,
+        onchange: (e) => run(async () => {
+          const visible = e.target.checked;
+          c.visible = visible;   // optimistic: the filter feels instant
+          renderAll();
+          try { await api(`/categories/${c.id}`, { method: "PATCH", body: { visible } }); }
+          catch (err) { c.visible = !visible; renderAll(); throw err; }
+        }),
+      }),
+      el("label", { for: id }, c.name),
+      el("span", { class: "cat-count" }, counts[c.id] || ""),
+      el("button", {
+        class: "icon-btn sm cat-del", title: "Xoá danh mục", "aria-label": "Xoá danh mục",
+        onclick: () => run(() => deleteCat(c)),
+      }, svgX()),
+    );
+  }));
+}
+
+async function addCat() {
+  if (!user) return;   // nothing is loaded yet: the colours in use are unknown
+  const name = prompt("Tên danh mục mới:");
+  if (!name || !name.trim()) return;
+  const used = new Set(state.cats.map((c) => c.color.toLowerCase()));
+  const color = PALETTE.find((p) => !used.has(p)) || PALETTE[state.cats.length % PALETTE.length];
+  state.cats.push(await api("/categories", { method: "POST", body: { name: name.trim(), color } }));
+  renderAll();
+}
+
+async function deleteCat(cat) {
+  if (state.cats.length <= 1) return toast("Cần giữ lại ít nhất một danh mục.");
+  const n = Object.values(state.tasks).flat().filter((t) => t.cat === cat.id).length;
+  const fallback = state.cats.find((c) => c.id !== cat.id);
+  const msg = n ? `Xoá "${cat.name}"? ${n} việc sẽ được chuyển sang "${fallback.name}".` : `Xoá "${cat.name}"?`;
+  if (!confirm(msg)) return;
+  await api(`/categories/${cat.id}`, { method: "DELETE" });
+  await loadAll();   // the server moved this category's tasks
+}
+
+// ---------- Task dialog ----------
+// Two kinds, in the same popup:
+//   create: the add form ("Tạo việc", "+ Thêm mới", a click on the hour grid); closes after adding
+//   list:   the tasks of a year, month, week or day ("x công việc khác"), ‹ › move to the next one
+// dlg = { kind: "create", when } | { kind: "list", scope: "year" | "month" | "week" | "day", date }
+//
+// A "when" is picked from coarse to fine: { y, m, w, day, start, end }. y (the year) is required;
+// m = month 0-11, w = row of month m's calendar, day = a Date in that week, start/end = minutes.
+// A part left null means "the whole" coarser period: no month = Cả năm, no week = Cả tháng,
+// no day = Cả tuần, no time = Cả ngày.
+const SLOT_STEP = 30;
+const DAY_END = 23 * 60 + 59;
+const WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WD_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+const WD_VI = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+const EMPTY_WHEN = { y: null, m: null, w: null, day: null, start: null, end: null };
+
+const whenOfDate = (date) => ({ ...EMPTY_WHEN, y: date.getFullYear(), m: date.getMonth(), w: weekRow(date), day: startOfDay(date) });
+
+function whenOfTask(t) {
+  const m = t.month == null ? null : t.month - 1;
+  if (!t.day) return { ...EMPTY_WHEN, y: t.year, m, w: t.week ?? null };
+  return { ...whenOfDate(new Date(t.year, m, t.day)), start: t.start ? toMin(t.start) : null, end: t.end ? toMin(t.end) : null };
+}
+
+// The API fields of a when. A day may lie in the month before or after m (a week spanning two months).
+function whenToApi(w) {
+  const out = { year: w.y, month: null, week: null, day: null, start_time: null, end_time: null };
+  if (w.day) {
+    Object.assign(out, { year: w.day.getFullYear(), month: w.day.getMonth() + 1, day: w.day.getDate() });
+    if (w.start != null) {
+      out.start_time = toHHMM(w.start);
+      out.end_time = w.end == null ? null : toHHMM(w.end);
+    }
+  } else if (w.m != null) Object.assign(out, { month: w.m + 1, week: w.w });
+  return out;
+}
+
+// "Cả năm 2026", "Cả tháng · February 2026", "Cả tuần · 1 – 7 February 2026", "Thứ Ba, 3/2/2026 · 9 – 10am"
+function fmtW(w) {
+  if (w.m == null) return `Cả năm ${w.y}`;
+  if (w.w == null) return `Cả tháng · ${MONTHS[w.m]} ${w.y}`;
+  if (!w.day) return `Cả tuần · ${weekLabel(monthWeekStart(w.y, w.m, w.w))}`;
+  const date = `${WD_VI[w.day.getDay()]}, ${w.day.getDate()}/${w.day.getMonth() + 1}/${w.day.getFullYear()}`;
+  return `${date} · ${w.start == null ? "Cả ngày" : fmtRange(w.start, w.end ?? Math.min(w.start + 60, 24 * 60))}`;
+}
+const fmtWhen = (t) => fmtW(whenOfTask(t));
+
+// Short "when" of a task in list rows: "Cả năm", "Cả tháng", "Cả tuần", "Cả ngày" or "9 – 10am".
+function shortWhen(t) {
+  const lv = levelOf(t);
+  if (lv !== "day") return { year: "Cả năm", month: "Cả tháng", week: "Cả tuần" }[lv];
+  return t.start ? fmtRange(...span(t)) : "Cả ngày";
+}
+
+// The year / month / week / day / start / end selects of a form, filled from a when.
+const ADD_WHEN = { year: "yearSelect", month: "monthSelect", week: "weekSelect", day: "daySelect", start: "startSelect", end: "endSelect", endWrap: "endWrap", hint: "whenHint" };
+const EDIT_WHEN = { year: "dtYear", month: "dtMonth", week: "dtWeek", day: "dtDay", start: "dtStart", end: "dtEnd", endWrap: "dtEndWrap", hint: "dtWhenHint" };
+
+function fillWhen(ids, w) {
+  const opt = (value, label, extra = {}) => el("option", { value, ...extra }, label);
+  const set = (id, opts, value, disabled = false) => {
+    const sel = $(id);
+    sel.replaceChildren(...opts);
+    sel.value = value == null ? "" : String(value);
+    sel.disabled = disabled;
+  };
+  const now = new Date().getFullYear(), shown = w.y ?? cursor.getFullYear();
+  const years = [];
+  for (let y = Math.min(now, shown) - 2; y <= Math.max(now, shown) + 10; y++) years.push(opt(y, y));
+  set(ids.year, [...(w.y == null ? [opt("", "Chọn năm", { disabled: true })] : []), ...years], w.y);
+  set(ids.month, [opt("", "Cả năm"), ...MONTHS.map((n, i) => opt(i, n))], w.m, w.y == null);
+
+  const weeks = w.m == null ? [] : Array.from({ length: weeksIn(w.y, w.m) }, (_, i) =>
+    opt(i + 1, `Tuần ${i + 1} · ${fmtSpan(monthWeekStart(w.y, w.m, i + 1))}`));
+  set(ids.week, [opt("", "Cả tháng"), ...weeks], w.w, w.m == null);
+
+  const first = w.w == null ? null : monthWeekStart(w.y, w.m, w.w);
+  const days = first ? Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(first, i);
+    return opt(i, `${WD_SHORT[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}`);
+  }) : [];
+  set(ids.day, [opt("", "Cả tuần"), ...days], w.day && first ? Math.round((w.day - first) / 864e5) : null, !first);
+
+  set(ids.start, [opt("", "Cả ngày"), ...timeOptions(-SLOT_STEP, w.start)], w.start, !w.day);
+  $(ids.endWrap).hidden = w.start == null;
+  if (w.start != null) {
+    set(ids.end, [opt("", "Không đặt"), ...timeOptions(w.start, w.end, (min) => `${fmtClock(min)} (${fmtLength(min - w.start)})`)], w.end);
+  }
+  $(ids.hint).textContent = w.y == null ? "Chọn năm để tạo việc. Tháng, tuần, ngày và giờ không bắt buộc." : `→ ${fmtW(w)}`;
+}
+
+// Changing a part clears the finer parts below it (a new week has other days).
+function bindWhen(ids, getWhen, refill) {
+  const on = (key, fn) => $(ids[key]).addEventListener("change", (e) => {
+    const w = getWhen();
+    if (!w) return;
+    fn(w, e.target.value === "" ? null : Number(e.target.value));
+    refill();
+  });
+  on("year", (w, v) => Object.assign(w, { y: v, w: null, day: null, start: null, end: null }));
+  on("month", (w, v) => Object.assign(w, { m: v, w: null, day: null, start: null, end: null }));
+  on("week", (w, v) => Object.assign(w, { w: v, day: null, start: null, end: null }));
+  on("day", (w, v) => {
+    w.day = v == null ? null : addDays(monthWeekStart(w.y, w.m, w.w), v);
+    if (!w.day) w.start = w.end = null;
+  });
+  on("start", (w, v) => {
+    const length = w.start != null && w.end != null ? w.end - w.start : 60;   // keep the length
+    w.start = v;
+    w.end = v == null ? null : Math.min(v + length, DAY_END);
+  });
+  on("end", (w, v) => { w.end = v; });
+}
+
+// preset: the parts known from where it was opened (none from "Tạo việc": the user picks the time)
+function openCreate(preset = {}) {
+  if (!user) return;
+  dlg = { kind: "create", when: { ...EMPTY_WHEN, ...preset } };
+  $("overlay").hidden = false;
+  $("taskInput").value = "";
+  $("locationInput").value = "";
+  $("noteInput").value = "";
+  showMoreFields(false);
+  renderDialog();
+  $("taskInput").focus();
+}
+
+function openList(scope, date) {
+  if (!user) return;
+  dlg = { kind: "list", scope, date: startOfDay(date) };
+  $("overlay").hidden = false;
+  renderDialog();
+  $("dlgClose").focus();
+}
+
+// Focus left in a hidden popup would swallow the keyboard shortcuts.
+function dropFocusIn(id) { if ($(id).contains(document.activeElement)) document.activeElement.blur(); }
+
+function closeDialog() {
+  dropFocusIn("overlay");
+  dlg = null;
+  $("overlay").hidden = true;
+}
+
+// ‹ ›: the previous / next year, month, week or day of a list.
+function shiftDialog(dir) {
+  const d = dlg.date, y = d.getFullYear();
+  dlg.date = { year: () => new Date(y + dir, 0, 1), month: () => new Date(y, d.getMonth() + dir, 1),
+    week: () => addDays(d, 7 * dir), day: () => addDays(d, dir) }[dlg.scope]();
+  renderDialog();
+}
+
+function listTitle() {
+  const { scope, date } = dlg;
+  if (scope === "year") return String(date.getFullYear());
+  if (scope === "month") return `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+  if (scope === "week") return weekLabel(weekStart(date));
+  return `${WEEKDAYS_LONG[date.getDay()]}, ${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+}
+
+const fmtLength = (min) => (min < 60 ? `${min} phút` : `${+(min / 60).toFixed(2)} giờ`);
+
+function renderDialog() {
+  if (!dlg) return;
+  const create = dlg.kind === "create";
+  $("addForm").hidden = !create;
+  $("overlay").classList.toggle("creating", create);
+  for (const id of ["dlgPrev", "dlgNext", "dlgProgress", "filters", "taskList"]) $(id).hidden = create;
+  $("dlgTitle").textContent = create ? "Tạo việc" : listTitle();
+  if (create) {
+    const catSel = $("catSelect");
+    const prevCat = catSel.value;
+    catSel.replaceChildren(...state.cats.map((c) => el("option", { value: c.id }, c.name)));
+    if (state.cats.some((c) => c.id === prevCat)) catSel.value = prevCat;
+    return fillWhen(ADD_WHEN, dlg.when);
+  }
+
+  const unit = { year: "Năm", month: "Tháng", week: "Tuần", day: "Ngày" }[dlg.scope];
+  for (const [id, word] of [["dlgPrev", "trước"], ["dlgNext", "sau"]]) {
+    $(id).title = `${unit} ${word}`;
+    $(id).setAttribute("aria-label", `${unit} ${word}`);
+  }
+
+  const all = dialogTasks();
+  const done = all.filter((t) => t.done).length;
+  $("progressFill").style.width = all.length ? `${(done / all.length) * 100}%` : "0";
+  $("progressText").textContent = all.length ? `${done}/${all.length} hoàn thành` : "Chưa có việc nào";
+
+  const shown = all
+    .filter((t) => filter === "all" || (filter === "done" ? t.done : !t.done))
+    .filter(matchesSearch);
+
+  const list = $("taskList");
+  list.replaceChildren();
+  if (!shown.length) {
+    const none = `Chưa có việc nào trong ${unit.toLowerCase()} này.`;
+    list.append(el("div", { class: "empty" }, el("b", {}, all.length ? "✓" : "📝"),
+      all.length ? "Không có việc nào khớp bộ lọc." : none));
+    return;
+  }
+
+  if (dlg.scope === "day") {
+    list.append(el("div", { class: "group-title" }, "Chi tiết ngày"));
+    for (const t of [...shown].sort(byDayOrder)) list.append(renderTask(t));
+    return;
+  }
+
+  // the whole year / month first, then each week's "Cả tuần" tasks before that week's days
+  if (dlg.scope === "week") list.append(el("div", { class: "group-title main" }, "Chi tiết tuần"));
+  const groupOf = (t) => {
+    const lv = levelOf(t);
+    if (lv === "year") return { at: -Infinity, rank: 0, title: "Chi tiết năm" };
+    if (lv === "month") return { at: -Infinity, rank: 1, title: "Chi tiết tháng" };
+    if (lv === "week") {
+      const s = monthWeekStart(t.year, t.month - 1, t.week);
+      return { at: s.getTime(), rank: 0, title: `Cả tuần · ${fmtSpan(s)}` };
+    }
+    const d = new Date(t.year, t.month - 1, t.day);
+    return { at: d.getTime(), rank: 1, title: `${WD_SHORT[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}` + (sameDay(d, new Date()) ? " · Hôm nay" : "") };
+  };
+  const groups = new Map();
+  for (const t of shown) {
+    const g = groupOf(t), key = `${g.at}|${g.rank}`;
+    if (!groups.has(key)) groups.set(key, { ...g, items: [] });
+    groups.get(key).items.push(t);
+  }
+  for (const g of [...groups.values()].sort((a, b) => a.at - b.at || a.rank - b.rank)) {
+    list.append(el("div", { class: "group-title" }, g.title));
+    for (const t of g.items.sort(byDayOrder)) list.append(renderTask(t));
+  }
+}
+
+// Visible tasks a list shows: its year's "Cả năm" tasks; everything in its month; its week's
+// "Cả tuần" tasks and days; or its day.
+function dialogTasks() {
+  const { scope, date } = dlg;
+  if (scope === "year") return (state.tasks[yearKey(date.getFullYear())] || []).filter(isVisible);
+  if (scope === "month") return (state.tasks[keyOfDate(date)] || []).filter(isVisible);
+  const days = scope === "week" ? Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i)) : [date];
+  const dayTasks = days.flatMap((d) => (state.tasks[keyOfDate(d)] || []).filter((t) => t.day === d.getDate() && isVisible(t)));
+  return scope === "week" ? [...weekTasks(weekStart(date)), ...dayTasks] : dayTasks;
+}
+
+function renderTask(t) {
+  const cat = catById(t.cat);
+  // clicking the name opens the task's details (view / edit)
+  const text = el("button", { type: "button", class: "task-text", title: "Xem chi tiết", onclick: () => openDetail(t) },
+    t.text, t.location || t.note ? el("span", { class: "task-extra" }, [t.location && `📍 ${t.location}`, t.note && "📝"].filter(Boolean).join("  ")) : null);
+
+  // when: "Cả tháng", "Cả ngày", "9 – 10am"…; it is changed in the task's details
+  const when = el("button", {
+    type: "button", class: "task-when", title: "Đổi thời gian trong chi tiết việc", onclick: () => openDetail(t),
+  }, shortWhen(t));
+
+  return el("div", { class: "task" + (t.done ? " done" : ""), style: `--c:${cat.color}` },
+    statusIcon(t),
+    text,
+    el("span", { class: "task-cat", style: `--c:${cat.color}` }, cat.name),
+    when,
+    el("button", {
+      class: "icon-btn sm task-del", title: "Xoá", "aria-label": "Xoá",
+      onclick: () => run(async () => {
+        await api(`/tasks/${t.id}`, { method: "DELETE" });
+        dropTask(t);
+        renderAll();
+      }),
+    }, svgX()),
+  );
+}
+
+// ---------- Task detail popup ----------
+// Opens read-only; the pencil switches to a form whose changes are saved together with "Lưu".
+const findTask = (id) => Object.values(state.tasks).flat().find((t) => t.id === id);
+let draft = null;   // edit form values while editing: { when } (see fillWhen)
+
+function openDetail(t) {
+  if (!user) return;
+  detailId = t.id;
+  draft = null;
+  $("detail").hidden = false;
+  renderDetail();
+}
+
+function closeDetail() {
+  dropFocusIn("detail");
+  detailId = null;
+  draft = null;
+  $("detail").hidden = true;
+}
+
+// <option>s every 30 minutes from `from` (exclusive) to midnight, plus `keep` if it is off the steps.
+function timeOptions(from, keep, label = (min) => fmtClock(min)) {
+  const opts = [];
+  for (let t = from + SLOT_STEP; t <= 24 * 60; t += SLOT_STEP) {
+    if (t === 24 * 60 && from < 0) break;   // start list stops at 11:30pm
+    opts.push(el("option", { value: Math.min(t, DAY_END) }, label(t)));
+  }
+  if (keep != null && !opts.some((o) => Number(o.value) === keep)) opts.push(el("option", { value: keep }, label(keep)));
+  return opts.sort((a, b) => Number(a.value) - Number(b.value));
+}
+
+function renderDetail() {
+  if (!detailId) return;
+  const t = findTask(detailId);
+  if (!t) return closeDetail();
+  const cat = catById(t.cat);
+  const editing = draft != null;
+  $("dtEdit").hidden = editing;
+  $("dtView").hidden = editing;
+  $("dtForm").hidden = !editing;
+  // the header shows the task name; while editing, the name moves into the form
+  $("dtTitle").textContent = editing ? "Sửa việc" : t.text;
+  $("dtTitle").classList.toggle("done", !editing && t.done);
+  $("dtTitle").title = t.text;
+  if (editing) return fillWhen(EDIT_WHEN, draft.when);
+
+  $("dtStatus").replaceChildren(el("span", { class: "detail-status" }, statusIcon(t, { interactive: false }), statusOf(t).label));
+  $("dtWhen").textContent = fmtWhen(t);
+  $("dtCatView").replaceChildren(el("span", { class: "detail-chip", style: `--c:${cat.color}` }, cat.name));
+  const orEmpty = (v) => v || el("span", { class: "detail-empty" }, "Chưa có");
+  $("dtLocationView").replaceChildren(orEmpty(t.location));
+  $("dtNoteView").replaceChildren(orEmpty(t.note));
+  $("dtCreated").textContent = new Date(t.created).toLocaleString("vi-VN");
+}
+
+function startEdit() {
+  const t = findTask(detailId);
+  if (!t) return;
+  draft = { when: whenOfTask(t) };
+  $("dtText").value = t.text;
+  $("dtStatusSel").replaceChildren(...STATUSES.map((st) => el("option", { value: st.id }, st.label)));
+  $("dtStatusSel").value = statusOf(t).id;
+  paintStatusSel();
+  $("dtLocation").value = t.location || "";
+  $("dtNote").value = t.note || "";
+  const catSel = $("dtCat");
+  catSel.replaceChildren(...(t.cat ? [] : [el("option", { value: "" }, "Không có")]),
+    ...state.cats.map((c) => el("option", { value: c.id }, c.name)));
+  catSel.value = t.cat || "";
+  renderDetail();
+  $("dtText").focus();
+}
+
+// the status select shows its colour as a dot
+function paintStatusSel() {
+  $("dtStatusDot").replaceChildren(statusSvg($("dtStatusSel").value));
+}
+$("dtStatusSel").addEventListener("change", paintStatusSel);
+$("dtEdit").onclick = startEdit;
+$("dtCancel").onclick = () => { draft = null; renderDetail(); };
+$("dtClose").onclick = closeDetail;
+$("detail").addEventListener("mousedown", (e) => { if (e.target === e.currentTarget) closeDetail(); });
+bindWhen(EDIT_WHEN, () => draft?.when, () => fillWhen(EDIT_WHEN, draft.when));
+
+$("dtForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = findTask(detailId);
+  if (!t) return;
+  const text = $("dtText").value.trim();
+  if (!text) return toast("Tên việc không được để trống");
+  const next = {
+    text,
+    status: $("dtStatusSel").value,
+    category_id: $("dtCat").value || null,
+    location: $("dtLocation").value.trim() || null,
+    note: $("dtNote").value.trim() || null,
+  };
+  const now = { text: t.text, status: statusOf(t).id, category_id: t.cat, location: t.location, note: t.note };
+  // send only what changed; the time goes as a whole (year … end_time) when any part of it changed
+  const changes = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== now[k]));
+  if (changes.category_id === null) delete changes.category_id;   // "Không có" stays as it is
+  const when = whenToApi(draft.when), was = whenToApi(whenOfTask(t));
+  if (Object.keys(when).some((k) => when[k] !== was[k])) Object.assign(changes, when);
+  run(async () => {
+    if (Object.keys(changes).length) await patchTask(t, changes);
+    draft = null;
+    renderDetail();
+  });
+});
+
+$("dtDelete").onclick = () => run(async () => {
+  const t = findTask(detailId);
+  if (!t || !confirm(`Xoá "${t.text}"?`)) return;
+  await api(`/tasks/${t.id}`, { method: "DELETE" });
+  dropTask(t);
+  closeDetail();
+  renderAll();
+});
+
+function svgX() {
+  const ns = "http://www.w3.org/2000/svg";
+  const s = document.createElementNS(ns, "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", "M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z");
+  s.append(p);
+  return s;
+}
+
+function renderAll() {
+  renderMain();
+  renderSide();
+  renderCats();
+  renderDialog();
+  renderDetail();
+}
+
+// ---------- Events ----------
+$("logoDay").textContent = today.getDate();
+// the Todos panel: hidden by a class on wide screens, shown as an overlay on narrow ones
+function toggleSide() {
+  const narrow = matchMedia("(max-width: 1100px)").matches;
+  $("app").classList.toggle(narrow ? "side-open" : "no-side");
+}
+$("menuBtn").onclick = toggleSide;
+$("railToggle").onclick = toggleSide;
+$("todayBtn").onclick = () => { cursor = startOfDay(new Date()); renderViewMenu(); renderMain(); };
+$("todayTile").onclick = () => $("todayBtn").click();
+$("railCreate").onclick = () => openCreate();
+$("topCreate").onclick = () => openCreate();
+$("shortcutsBtn").onclick = (e) => {
+  e.stopPropagation();
+  const open = $("shortcutsPop").hidden;
+  $("shortcutsPop").hidden = !open;
+  $("shortcutsBtn").setAttribute("aria-expanded", String(open));
+};
+$("prevBtn").onclick = () => shift(-1);
+$("nextBtn").onclick = () => shift(1);
+$("viewBtn").onclick = (e) => { e.stopPropagation(); toggleViewMenu(); };
+$("addCatBtn").onclick = () => run(addCat);
+$("createBtn").onclick = () => openCreate();
+
+$("searchInput").addEventListener("input", (e) => { search = e.target.value.trim().toLowerCase(); renderMain(); renderDialog(); });
+
+$("dlgClose").onclick = closeDialog;
+$("dlgPrev").onclick = () => shiftDialog(-1);
+$("dlgNext").onclick = () => shiftDialog(1);
+$("overlay").addEventListener("mousedown", (e) => { if (e.target === e.currentTarget) closeDialog(); });
+bindWhen(ADD_WHEN, () => dlg?.when, () => fillWhen(ADD_WHEN, dlg.when));
+$("addCancel").onclick = closeDialog;
+
+// adds the task and closes the popup
+$("addForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("taskInput").value.trim();
+  if (!text) return;
+  const w = dlg.when;
+  if (w.y == null) return toast("Hãy chọn năm");
+  run(async () => {
+    const t = await api("/tasks", {
+      method: "POST",
+      body: {
+        text, ...whenToApi(w),
+        category_id: $("catSelect").value || null,
+        location: $("locationInput").value.trim() || null,
+        note: $("noteInput").value.trim() || null,
+      },
+    });
+    putTask(fromApi(t));
+    closeDialog();
+    renderAll();
+  });
+});
+
+// "+ Địa điểm, ghi chú": shows the optional fields of the add form
+function showMoreFields(open) {
+  $("moreFields").hidden = !open;
+  $("moreBtn").setAttribute("aria-expanded", String(open));
+  $("moreBtn").textContent = open ? "Ẩn bớt" : "+ Địa điểm, ghi chú";
+}
+$("moreBtn").onclick = () => showMoreFields($("moreFields").hidden);
+
+$("filters").addEventListener("click", (e) => {
+  const f = e.target.dataset.filter;
+  if (!f) return;
+  filter = f;
+  for (const b of $("filters").querySelectorAll("[data-filter]")) b.classList.toggle("active", b.dataset.filter === f);
+  renderDialog();
+});
+
+$("clearDone").onclick = () => run(async () => {
+  const hit = dialogTasks().filter((t) => t.done);
+  if (!hit.length || !confirm(`Xoá ${hit.length} việc đã hoàn thành?`)) return;
+  await Promise.all(hit.map((t) => api(`/tasks/${t.id}`, { method: "DELETE" })));
+  hit.forEach(dropTask);
+  renderAll();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (!user) return;
+  if (detailId) {
+    if (e.key === "Escape") { if (draft) $("dtCancel").click(); else closeDetail(); }
+    return;
+  }
+  if (dlg) {
+    if (e.key === "Escape") closeDialog();
+    return;
+  }
+  const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable;
+  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "ArrowLeft") shift(-1);
+  if (e.key === "ArrowRight") shift(1);
+  if (e.key === "Escape") { toggleViewMenu(false); $("shortcutsPop").hidden = true; }
+  if (e.key === "n") { e.preventDefault(); openCreate(); return; }
+  if (e.key === "t") $("todayBtn").click();
+  const v = VIEWS.find((x) => x.key === e.key);
+  if (v) setView(v.id);
+});
+
+// ---------- Select menus ----------
+// The native <select> list is drawn by the OS and ignores CSS, so every select opens this menu instead
+// (white, purple border, black text). The <select> stays the source of truth: picking an option sets
+// its value and fires "change", so the code using it does not change.
+let selMenu = null;   // { anchor, menu, items, entries, active, onPick }
+
+// A list menu under (or above) `anchor`. entries: [{ label, icon?, selected?, disabled? }]
+function openMenu(anchor, entries, onPick) {
+  closeSelMenu();
+  const menu = el("div", { class: "sel-menu", role: "listbox" });
+  const items = entries.map((en, i) => el("div", {
+    class: "sel-item" + (en.selected ? " selected" : "") + (en.disabled ? " disabled" : ""),
+    role: "option", "aria-selected": String(!!en.selected),
+    onmousedown: (e) => e.preventDefault(),
+    onclick: (e) => { e.stopPropagation(); if (!en.disabled) pickSel(i); },
+    onmousemove: () => setSelActive(i),
+  }, en.icon || el("span", { class: "sel-check" }, en.selected ? "✓" : ""), el("span", {}, en.label)));
+  menu.append(...items);
+  document.body.append(menu);
+  const r = anchor.getBoundingClientRect();
+  selMenu = { anchor, menu, items, entries, onPick, top: r.top, left: r.left, active: Math.max(0, entries.findIndex((en) => en.selected)) };
+
+  // below the anchor, or above when there is no room; at least as wide as the anchor
+  menu.style.minWidth = `${Math.max(r.width, 150)}px`;
+  const below = innerHeight - r.bottom - 12, above = r.top - 12;
+  const h = Math.min(menu.scrollHeight, 300);
+  const down = below >= h || below >= above;
+  menu.style.maxHeight = `${Math.max(120, Math.min(300, down ? below : above))}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = down ? `${r.bottom + 6}px` : `${r.top - 6 - menu.offsetHeight}px`;
+  setSelActive(selMenu.active, true);
+}
+
+function openSelMenu(sel) {
+  if (sel.disabled || !sel.options.length) return closeSelMenu();
+  sel.focus();
+  openMenu(sel, [...sel.options].map((o) => ({ label: o.text, selected: o.selected, disabled: o.disabled })), (i) => {
+    if (sel.selectedIndex !== i) {
+      sel.selectedIndex = i;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+}
+
+function setSelActive(i, center = false) {
+  if (!selMenu) return;
+  selMenu.items[selMenu.active]?.classList.remove("active");
+  selMenu.active = i;
+  const item = selMenu.items[i];
+  item.classList.add("active");
+  if (center) selMenu.menu.scrollTop = item.offsetTop - selMenu.menu.clientHeight / 2 + item.offsetHeight / 2;
+  else item.scrollIntoView({ block: "nearest" });
+}
+
+function pickSel(i) {
+  const { anchor, onPick } = selMenu;
+  closeSelMenu();
+  onPick(i);
+  if (anchor.isConnected) anchor.focus();
+}
+
+let menuClosed = { anchor: null, at: 0 };   // lets a second click on the same button close its menu
+function closeSelMenu() {
+  if (selMenu) menuClosed = { anchor: selMenu.anchor, at: Date.now() };
+  selMenu?.menu.remove();
+  selMenu = null;
+}
+
+// open on click instead of the native list
+document.addEventListener("mousedown", (e) => {
+  const sel = e.target.closest?.("select");
+  if (sel) {
+    e.preventDefault();
+    if (selMenu?.anchor === sel) closeSelMenu(); else openSelMenu(sel);
+  } else if (selMenu && !selMenu.menu.contains(e.target)) closeSelMenu();
+}, true);
+
+// keyboard: Space / Enter / Alt+↓ opens; in the menu ↑ ↓ Home End move, Enter picks, Esc / Tab close
+document.addEventListener("keydown", (e) => {
+  if (selMenu) {
+    const n = selMenu.items.length;
+    const step = (dir) => {
+      let i = selMenu.active;
+      do i = (i + dir + n) % n; while (selMenu.entries[i].disabled && i !== selMenu.active);
+      setSelActive(i);
+    };
+    if (e.key === "ArrowDown") step(1);
+    else if (e.key === "ArrowUp") step(-1);
+    else if (e.key === "Home") setSelActive(0);
+    else if (e.key === "End") setSelActive(n - 1);
+    else if (e.key === "Enter" || e.key === " ") pickSel(selMenu.active);
+    else if (e.key === "Escape") { const { anchor } = selMenu; closeSelMenu(); anchor.focus(); }
+    else if (e.key === "Tab") { closeSelMenu(); return; }
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  const sel = e.target.tagName === "SELECT" ? e.target : null;
+  if (sel && (e.key === " " || e.key === "Enter" || (e.altKey && e.key === "ArrowDown"))) {
+    e.preventDefault();
+    e.stopPropagation();
+    openSelMenu(sel);
+  }
+}, true);
+
+// the menu is placed once, so close it when the page under it moves
+addEventListener("resize", closeSelMenu);
+document.addEventListener("scroll", (e) => {
+  if (!selMenu || selMenu.menu.contains(e.target)) return;
+  const r = selMenu.anchor.getBoundingClientRect();
+  if (Math.abs(r.top - selMenu.top) > 2 || Math.abs(r.left - selMenu.left) > 2) closeSelMenu();
+}, true);
+
+// ---------- Boot ----------
+// a drawing error must not stop the login check below
+try { renderViewMenu(); renderAll(); } catch (e) { console.error(e); }
+api("/auth/me").then(enterApp, showAuth).catch((e) => toast(e.message));

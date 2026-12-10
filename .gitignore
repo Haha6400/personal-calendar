@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.DS_Store
+
+# Streamlit secrets (API keys, database URL)
+.streamlit/secrets.toml

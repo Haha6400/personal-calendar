@@ -1,0 +1,262 @@
+# Todos — Tài liệu nghiệp vụ
+
+Tài liệu mô tả sản phẩm **Todos** dưới góc nhìn nghiệp vụ: sản phẩm dùng để làm gì, gồm những khái niệm nào, người dùng thao tác ra sao và hệ thống tuân theo những quy tắc nào. Phần kỹ thuật (cài đặt, API) xem trong [README.md](../README.md).
+
+---
+
+## 1. Tổng quan
+
+Todos là ứng dụng web quản lý việc cần làm theo dạng **lịch**. Khác với danh sách to‑do thông thường, mỗi việc được gắn vào một **khoảng thời gian**, có thể rộng hay hẹp tuỳ mức độ cụ thể của kế hoạch:
+
+- mục tiêu cho **cả năm** (ví dụ: "Học xong IELTS"),
+- kế hoạch cho **cả tháng** ("Hoàn thành báo cáo quý"),
+- việc trong **cả tuần** ("Dọn nhà"),
+- việc trong **cả ngày** ("Mua quà sinh nhật"),
+- hoặc lịch hẹn có **giờ cụ thể** ("Họp nhóm 9:00 – 10:00").
+
+Người dùng nhìn kế hoạch từ xa (nhiều năm) đến gần (từng giờ trong ngày), và ở mỗi tầng chỉ thấy những việc thuộc đúng tầng đó.
+
+**Đối tượng sử dụng:** cá nhân muốn lập kế hoạch dài hạn và theo dõi việc hằng ngày trên cùng một công cụ. Mỗi tài khoản chỉ thấy dữ liệu của chính mình.
+
+---
+
+## 2. Khái niệm chính
+
+### 2.1. Việc (task)
+
+| Thuộc tính | Bắt buộc | Mô tả |
+|---|---|---|
+| Tên việc | Có | Tối đa 500 ký tự |
+| Thời gian | Có (ít nhất là năm) | Xem mục 2.2 |
+| Trạng thái | Có | Mặc định "Cần làm", xem mục 2.3 |
+| Danh mục | Không | Xem mục 2.4 |
+| Địa điểm | Không | Tối đa 200 ký tự |
+| Ghi chú | Không | Tối đa 5.000 ký tự |
+| Người tham dự | — | **Chưa hỗ trợ**, sẽ phát triển sau |
+| Thời điểm tạo | Tự động | Hiển thị trong chi tiết việc |
+
+### 2.2. Cấp thời gian của việc
+
+Thời gian của một việc được chọn từ lớn đến nhỏ. **Năm là bắt buộc**, các phần còn lại không bắt buộc. Phần nào để trống nghĩa là việc thuộc về toàn bộ khoảng thời gian lớn hơn:
+
+| Người dùng chọn đến | Loại việc | Ví dụ hiển thị |
+|---|---|---|
+| Năm | **Cả năm** | Cả năm 2026 |
+| Năm → Tháng | **Cả tháng** | Cả tháng · February 2026 |
+| Năm → Tháng → Tuần | **Cả tuần** | Cả tuần · 1 – 7 February 2026 |
+| Năm → Tháng → Tuần → Ngày | **Cả ngày** | Thứ Ba, 3/2/2026 · Cả ngày |
+| … → Ngày → Giờ | **Có giờ cụ thể** | Thứ Ba, 3/2/2026 · 9 – 10am |
+
+**Quy ước về tuần:**
+- Tuần bắt đầu từ **Chủ nhật**, kết thúc vào **Thứ Bảy**.
+- "Tuần 1, 2, 3…" của một tháng là các hàng trên lịch tháng đó. Một tháng có từ 4 đến 6 tuần.
+- Một tuần có thể nằm vắt qua hai tháng (ví dụ 29/3 – 4/4). Tuần đó vừa là tuần cuối của tháng 3, vừa là tuần 1 của tháng 4. Việc "Cả tuần" của tuần này hiển thị khi xem tuần đó, dù được tạo từ tháng nào.
+- Khi chọn ngày trong tuần vắt tháng, ngày có thể thuộc tháng liền kề. Việc khi đó được lưu vào đúng ngày thực tế (ví dụ chọn tháng 4, tuần 1, ngày 30/3 thì việc thuộc ngày 30/3).
+
+**Quy ước về giờ:**
+- Giờ chọn theo bước 30 phút.
+- Giờ kết thúc không bắt buộc. Nếu không đặt, việc được xem như kéo dài 1 tiếng.
+- Giờ kết thúc phải sau giờ bắt đầu.
+
+### 2.3. Trạng thái
+
+| Trạng thái | Màu | Biểu tượng |
+|---|---|---|
+| Cần làm | Vàng | Vòng tròn nét đứt (đang chờ) |
+| Đang làm | Xanh lá | Nửa vòng tròn có dấu tích |
+| Hoàn thành | Xanh dương | Hình tròn đặc có dấu tích |
+| Trễ hạn | Đỏ | Hình tròn đặc có dấu "!" |
+
+- Biểu tượng trạng thái đứng trước tên việc ở mọi giao diện. Bấm vào biểu tượng để đổi trạng thái nhanh.
+- Việc "Hoàn thành" bị gạch ngang, làm mờ và luôn xếp xuống **cuối danh sách**.
+- Trạng thái "Trễ hạn" do người dùng tự đặt; hệ thống **không** tự chuyển việc quá hạn sang "Trễ hạn".
+
+### 2.4. Danh mục
+
+- Tài khoản mới có sẵn 4 danh mục: **Công việc** (xanh dương), **Học tập** (tím), **Cá nhân** (xanh lá), **Sức khoẻ** (cam).
+- Người dùng thêm danh mục mới (màu được gán tự động) hoặc xoá danh mục.
+- Mỗi danh mục có một màu. Màu này tô **chữ và nền ô** của việc thuộc danh mục, để phân biệt với màu trạng thái.
+- Bỏ tích một danh mục ở thanh bên trái sẽ **ẩn** toàn bộ việc thuộc danh mục đó trên mọi giao diện (không xoá).
+- Cạnh mỗi danh mục là số việc chưa hoàn thành.
+
+---
+
+## 3. Các giao diện xem
+
+Thanh tiêu đề có dạng **"[Khoảng thời gian] / [Kiểu xem]"**. Bấm vào kiểu xem để chuyển; mũi tên ← → để sang khoảng trước/sau.
+
+| Kiểu xem | Tiêu đề ví dụ | Mũi tên ← → | Nội dung |
+|---|---|---|---|
+| Schedule | 2022 – 2033 / Schedule | 12 năm | 12 thẻ năm, mỗi thẻ là các việc **Cả năm** |
+| Year | 2026 / Year | 1 năm | 12 thẻ tháng, mỗi thẻ là các việc **Cả tháng** |
+| Month | February 2026 / Month | 1 tháng | Lịch ngày, mỗi ô là các việc **Cả ngày** |
+| Week | 1 – 7 February 2026 / Week | 1 tuần | Hàng **Cả tuần** + lưới giờ của 7 ngày |
+| Day | Sun 1 February 2026 / Day | 1 ngày | Lưới giờ của 1 ngày |
+
+### 3.1. Schedule và Year (dạng thẻ)
+
+- Mỗi thẻ hiển thị: tên năm/tháng, tỉ lệ hoàn thành (ví dụ 2/5) kèm thanh tiến độ, danh sách việc, nút **"+ Thêm mới"**.
+- Thẻ hiển thị tối đa 5 dòng việc. Nếu nhiều hơn, thẻ hiện 4 việc và dòng **"x công việc khác"**; bấm vào sẽ mở popup danh sách đầy đủ.
+- Thẻ của năm/tháng hiện tại được tô tím.
+- Bấm vào thẻ: Schedule → Year của năm đó; Year → Month của tháng đó.
+
+### 3.2. Month
+
+- Mỗi ô ngày hiển thị tối đa 3 việc "Cả ngày"; nhiều hơn thì hiện 2 việc và dòng **"x công việc khác"**.
+- Cuối mỗi ô có **"+ Thêm mới"** để tạo việc cho ngày đó.
+- Bấm vào chỗ trống của ô → chuyển sang Week chứa ngày đó.
+- Việc có giờ cụ thể không hiện ở Month (xem ở Week/Day).
+
+### 3.3. Week và Day
+
+- Lưới giờ 24 tiếng; việc có giờ hiển thị thành khối theo đúng thời lượng. Các việc trùng giờ được xếp cạnh nhau.
+- Đường kẻ "bây giờ" chạy ngang qua ngày hiện tại.
+- Bấm vào một ô giờ trống → mở popup tạo việc, điền sẵn ngày và khung giờ 1 tiếng.
+- Week có hàng **"Cả tuần"** phía trên lưới giờ, chỉ xuất hiện khi tuần đó có việc "Cả tuần" (tối đa 5 việc, nhiều hơn có "x công việc khác").
+- Thẻ **"Sắp diễn ra / Đang diễn ra"** ở góc dưới hiển thị việc có giờ tiếp theo trong hôm nay (chỉ ở Week/Day).
+
+### 3.4. Quy tắc khi chuyển kiểu xem
+
+Khi chuyển sang kiểu xem khác, hệ thống chọn **hôm nay** nếu hôm nay nằm trong khoảng đang xem; nếu không, chọn **điểm đầu** của khoảng đang xem. Ví dụ:
+
+- Đang xem Year 2026 (có hôm nay) → Month: tháng hiện tại.
+- Đang xem Year 2025 → Month: January 2025.
+- Đang xem Month February 2026 → Week: tuần 1 – 7 February.
+- Đang xem Week 1 – 7 February → Day: Chủ nhật 1/2.
+
+Nút **"Hôm nay"** luôn đưa về khoảng chứa ngày hiện tại.
+
+### 3.5. Thanh bên trái (Todos)
+
+Một ô duy nhất. Bấm vào tiêu đề ô để mở danh sách chọn **Ngày này / Tuần này / Tháng này / Năm này**. Mỗi lựa chọn hiển thị đúng các việc thuộc phạm vi đó, tính theo thời điểm hiện tại:
+
+| Lựa chọn | Tiêu đề | Danh sách | Ô nhập nhanh "Todo" (Enter) tạo việc |
+|---|---|---|---|
+| Ngày | Ngày này · T5, 10/12 | Việc của hôm nay (cả ngày và có giờ, kèm giờ) | Cả ngày hôm nay |
+| Tuần | Tuần này · 6–12/12 | Việc "Cả tuần" của tuần hiện tại | Cả tuần hiện tại |
+| Tháng | Tháng này · December | Việc "Cả tháng" của tháng hiện tại | Cả tháng hiện tại |
+| Năm | Năm này · 2026 | Việc "Cả năm" của năm hiện tại | Cả năm hiện tại |
+
+- Ô có thể thu gọn. Lựa chọn được ghi nhớ cho lần mở sau (mặc định: **Tuần này**).
+- **Danh mục:** bật/tắt hiển thị, thêm, xoá (xem 2.4).
+- Mục **Overview** đang để trống, sẽ phát triển sau.
+
+### 3.6. Tìm kiếm
+
+Ô "Tìm công việc…" lọc theo tên việc (không phân biệt hoa thường) trên giao diện và popup danh sách đang mở.
+
+---
+
+## 4. Các luồng thao tác
+
+### 4.1. Tạo việc
+
+Có các cách mở popup **"Tạo việc"**:
+
+| Từ đâu | Thời gian điền sẵn |
+|---|---|
+| Nút "Tạo việc" (góc phải), nút "+" ở thanh bên, phím `N` | **Không có** — người dùng phải tự chọn |
+| "+ Thêm mới" trên thẻ năm (Schedule) | Năm |
+| "+ Thêm mới" trên thẻ tháng (Year) | Năm, tháng |
+| "+ Thêm mới" trong ô ngày (Month) | Năm, tháng, tuần, ngày |
+| Bấm ô giờ trống (Week/Day) | Năm, tháng, tuần, ngày, giờ |
+
+Popup gồm: tên việc, danh mục, 5 ô thời gian (Năm \*, Tháng, Tuần, Ngày, Giờ – Đến), và tuỳ chọn "+ Địa điểm, ghi chú".
+
+**Quy tắc:**
+1. Ô sau chỉ chọn được khi ô trước đã có giá trị (chưa chọn năm thì không chọn được tháng, …).
+2. Đổi một ô sẽ xoá các ô nhỏ hơn phía sau (đổi tháng thì tuần, ngày, giờ trở về trống).
+3. Dòng gợi ý màu tím dưới các ô cho biết việc sẽ thuộc về đâu, ví dụ "→ Cả tuần · 1 – 7 February 2026".
+4. Không chọn năm thì không tạo được việc.
+5. Bấm **"Thêm"** → việc được lưu và popup **tự đóng**.
+
+### 4.2. Xem danh sách ("x công việc khác")
+
+Popup danh sách chỉ để **xem**, không có phần tạo việc:
+
+| Mở từ | Danh sách gồm |
+|---|---|
+| Thẻ năm (Schedule) | Các việc Cả năm của năm đó |
+| Thẻ tháng (Year) | Toàn bộ việc trong tháng: Cả tháng, rồi từng tuần (Cả tuần) và từng ngày |
+| Hàng Cả tuần (Week) | Việc Cả tuần và việc từng ngày trong tuần |
+| Ô ngày (Month) | Toàn bộ việc trong ngày, kể cả việc có giờ |
+
+Trong popup:
+- Thanh tiến độ "x/y hoàn thành".
+- Bộ lọc **Tất cả / Chưa xong / Đã xong**; nút **"Xoá việc đã xong"** (có hỏi xác nhận).
+- Mũi tên ‹ › chuyển sang năm/tháng/tuần/ngày trước – sau.
+- Mỗi dòng: biểu tượng trạng thái (bấm để đổi), tên việc (bấm để xem chi tiết), danh mục, thời gian, nút xoá.
+
+### 4.3. Xem và sửa chi tiết việc
+
+- Bấm vào tên việc ở bất kỳ đâu → popup chi tiết, **mặc định chỉ xem**. Tiêu đề popup là tên việc.
+- Hiển thị: trạng thái, thời gian, danh mục, địa điểm, người tham dự (sắp có), ghi chú, thời điểm tạo.
+- Nút ✏️ chuyển sang chế độ sửa: đổi tên, trạng thái, thời gian (đủ 5 ô như khi tạo, nên có thể chuyển việc sang năm/tháng/tuần/ngày khác), danh mục, địa điểm, ghi chú.
+- **"Lưu"** chỉ gửi những gì đã thay đổi; **"Huỷ"** hoặc `Esc` bỏ thay đổi.
+- Nút 🗑 xoá việc (có hỏi xác nhận).
+
+### 4.4. Đổi trạng thái nhanh
+
+Bấm biểu tượng trạng thái trước tên việc (ở thẻ, ô ngày, lưới giờ, thanh bên, danh sách) → chọn trạng thái mới từ menu.
+
+---
+
+## 5. Quy tắc nghiệp vụ (hệ thống kiểm tra)
+
+| # | Quy tắc |
+|---|---|
+| R1 | Mỗi việc phải có năm (1900 – 9999). |
+| R2 | Muốn chọn tuần hoặc ngày thì phải có tháng. |
+| R3 | Một việc thuộc về **một tuần hoặc một ngày**, không đồng thời cả hai. |
+| R4 | Tuần phải tồn tại trong tháng (tháng có 4–6 tuần); ngày phải tồn tại trong tháng (không có 30/2). |
+| R5 | Chỉ đặt giờ khi đã có ngày. Có giờ kết thúc thì phải có giờ bắt đầu, và giờ kết thúc phải sau giờ bắt đầu. |
+| R6 | Khi chuyển việc lên cấp lớn hơn, phần chi tiết bị bỏ: bỏ tháng → bỏ tuần, ngày, giờ; bỏ ngày → bỏ giờ. |
+| R7 | Tên việc không được để trống; địa điểm/ghi chú chỉ có khoảng trắng được xem là trống. |
+| R8 | Trạng thái "Hoàn thành" và cờ "đã xong" luôn khớp nhau. Bỏ hoàn thành một việc → về "Cần làm". |
+| R9 | Phải giữ lại ít nhất một danh mục. Xoá danh mục → các việc của nó được chuyển sang danh mục còn lại đầu tiên (không bị xoá). |
+| R10 | Người dùng chỉ xem và sửa được việc, danh mục của chính mình. |
+
+---
+
+## 6. Tài khoản
+
+- Đăng ký bằng **email + mật khẩu** (mật khẩu tối thiểu 8 ký tự). Mỗi email chỉ đăng ký một lần.
+- Đăng nhập được ghi nhớ **30 ngày** trên trình duyệt. Hết hạn thì hệ thống tự đưa về màn hình đăng nhập.
+- Đăng xuất từ menu ở ảnh đại diện (góc dưới thanh bên trái).
+- Mật khẩu được lưu dưới dạng mã hoá một chiều; hệ thống không lưu mật khẩu gốc.
+
+---
+
+## 7. Phím tắt
+
+| Phím | Chức năng |
+|---|---|
+| `A` / `Y` / `M` / `W` / `D` | Schedule / Year / Month / Week / Day |
+| `←` `→` | Khoảng trước / sau |
+| `T` | Về hôm nay |
+| `N` | Tạo việc |
+| `Esc` | Đóng popup |
+
+Nút ⌘ ở góc dưới bên phải liệt kê các phím tắt.
+
+---
+
+## 8. Chưa hỗ trợ / dự kiến phát triển
+
+- **Người tham dự** của việc.
+- Mục **Overview** (thống kê tổng quan) ở thanh bên.
+- Tự động đánh dấu "Trễ hạn" khi quá thời gian.
+- Việc lặp lại (hằng ngày, hằng tuần…), nhắc việc, chia sẻ việc giữa nhiều người.
+- Kéo – thả việc giữa các ngày/giờ.
+
+---
+
+## 9. Thuật ngữ
+
+| Thuật ngữ | Nghĩa |
+|---|---|
+| Việc / task / todo | Một đầu việc cần làm |
+| Cả năm / Cả tháng / Cả tuần / Cả ngày | Việc thuộc toàn bộ khoảng thời gian đó, không gắn với mốc nhỏ hơn |
+| Tuần N của tháng | Hàng thứ N trên lịch tháng (tuần bắt đầu Chủ nhật) |
+| Danh mục | Nhóm phân loại việc, mỗi nhóm một màu |
+| Trạng thái | Tiến độ của việc: Cần làm, Đang làm, Hoàn thành, Trễ hạn |
