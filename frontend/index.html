@@ -63,7 +63,7 @@
         </div>
         <div class="chat-log" id="chatLog" aria-live="polite"></div>
         <form class="chat-form" id="chatForm" autocomplete="off">
-          <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Hỏi hoặc nhờ thêm việc…" aria-label="Câu hỏi"></textarea>
+          <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Hỏi, thêm, sửa hoặc xoá việc…" aria-label="Câu hỏi"></textarea>
           <button type="submit" id="chatSend" title="Gửi (Enter)" aria-label="Gửi">↑</button>
         </form>
       </section>
@@ -99,12 +99,6 @@
 
       <main class="main-view" id="mainView"></main>
 
-      <!-- next timed task today -->
-      <button class="upcoming" id="upcoming" hidden>
-        <span class="upcoming-icon"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 10.4 3.3 3.3-1.4 1.4L11 13.2V6h2z"/></svg></span>
-        <span class="upcoming-text"><b id="upcomingTitle"></b><span id="upcomingWhen"></span></span>
-      </button>
-
       <div class="shortcuts">
         <button class="shortcuts-btn" id="shortcutsBtn" title="Phím tắt" aria-label="Phím tắt" aria-expanded="false">⌘</button>
         <div class="shortcuts-pop" id="shortcutsPop" hidden>
@@ -112,7 +106,7 @@
           <dl>
             <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Kỳ trước / sau</dd>
             <dt><kbd>T</kbd></dt><dd>Hôm nay</dd>
-            <dt><kbd>D</kbd> <kbd>W</kbd> <kbd>M</kbd> <kbd>Y</kbd></dt><dd>Ngày / Tuần / Tháng / Năm</dd>
+            <dt><kbd>M</kbd> <kbd>Y</kbd></dt><dd>Tháng / Năm</dd>
             <dt><kbd>A</kbd></dt><dd>Schedule (các năm)</dd>
             <dt><kbd>N</kbd></dt><dd>Tạo việc</dd>
             <dt><kbd>I</kbd></dt><dd>Trợ lý AI</dd>
@@ -121,6 +115,21 @@
         </div>
       </div>
     </section>
+  </div>
+
+  <!-- One day on an hour grid: a click on a Month cell -->
+  <div class="overlay" id="dayDlg" hidden>
+    <div class="dialog day-dialog" role="dialog" aria-modal="true" aria-labelledby="dayTitle">
+      <div class="dlg-head">
+        <button class="icon-btn sm" id="dayPrev" title="Ngày trước" aria-label="Ngày trước"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>
+        <div class="day-head-text"><h2 id="dayTitle"></h2><span id="daySub"></span></div>
+        <button class="icon-btn sm" id="dayNext" title="Ngày sau" aria-label="Ngày sau"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button>
+        <div class="spacer"></div>
+        <button class="primary-btn sm" id="dayAdd">+ Tạo mới</button>
+        <button class="icon-btn" id="dayClose" aria-label="Đóng"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button>
+      </div>
+      <div class="day-body" id="dayBody"></div>
+    </div>
   </div>
 
   <!-- Month to-do dialog -->

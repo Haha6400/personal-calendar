@@ -1,4 +1,5 @@
-"""Tools the chat assistant can call: look up the user's schedule, and add tasks the user asks for.
+"""Tools the chat assistant can call: look up the user's schedule, and add, change or delete the tasks the
+user asks for.
 
 Every tool is bound to one user id by the server; the model never chooses whose data it reads or writes.
 """
@@ -14,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .models import Category, Task
+from .schemas import TaskOut
 
 STATUS_VI = {"todo": "Cần làm", "doing": "Đang làm", "done": "Hoàn thành", "delayed": "Trễ hạn"}
 WEEKDAY_VI = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"]   # date.weekday()
@@ -21,6 +23,8 @@ LEVELS = ("year", "month", "week", "day")
 MAX_RESULTS = 150
 MAX_CREATE = 20            # per call
 MAX_CREATE_PER_TURN = 40   # per question
+MAX_CHANGE = 20            # tasks changed or deleted per call
+MAX_DELETE_PER_TURN = 30
 
 
 # ---------- When a task happens ----------
@@ -102,6 +106,9 @@ class ScheduleTools:
         self.user_id = user_id
         self._cats: dict[uuid.UUID, str] | None = None
         self.created: list[Task] = []   # added during this question, for the page to show
+        self.updated: list[Task] = []
+        self.deleted: list[dict] = []   # TaskOut of each deleted task
+        self.events: list[dict] = []    # "created" / "updated" / "deleted", sent to the page as they happen
 
     @property
     def cats(self) -> dict[uuid.UUID, str]:
@@ -210,6 +217,7 @@ class ScheduleTools:
         for task, warning in made:
             self.db.refresh(task)
             self.created.append(task)
+            self._event("created", [task])
             j = task_json(task, self.cats)
             if warning:
                 j["warning"] = warning
@@ -251,15 +259,149 @@ class ScheduleTools:
         )
         return task, warning
 
+    def _event(self, kind: str, tasks: list[Task], before: list[dict] | None = None) -> None:
+        out = lambda t: TaskOut.model_validate(t).model_dump(mode="json")
+        ev = {"type": kind, "tasks": [out(t) for t in tasks]}
+        if before is not None:
+            ev["before"] = before
+        if self.events and self.events[-1]["type"] == kind and kind == "created":
+            self.events[-1]["tasks"] += ev["tasks"]
+        else:
+            self.events.append(ev)
+
+    def _own(self, task_id) -> Task | None:
+        try:
+            task = self.db.get(Task, uuid.UUID(str(task_id)))
+        except ValueError:
+            return None
+        return task if task is not None and task.user_id == self.user_id else None
+
+    def update_tasks(self, updates: list) -> dict:
+        """Changes tasks by id. Only the fields given change; "" clears start, end, location, note, category.
+        Moving a task: date (and scope) give its new place; times are kept unless changed."""
+        from .routers.tasks import _check_when
+
+        if not isinstance(updates, list) or not updates:
+            raise ValueError("updates phải là danh sách có ít nhất 1 việc")
+        changed, failed, before = [], [], []
+        for i, u in enumerate(updates[:MAX_CHANGE], 1):
+            u = u if isinstance(u, dict) else {}
+            task = self._own(u.get("id"))
+            if task is None:
+                failed.append({"index": i, "id": u.get("id"), "error": "Không tìm thấy việc"})
+                continue
+            snapshot = TaskOut.model_validate(task).model_dump(mode="json")
+            try:
+                fields = self._changes(task, u)
+                _check_when(fields["year"], fields["month"], fields["week"], fields["day"],
+                            fields["start_time"], fields["end_time"])
+            except ValueError as e:
+                failed.append({"index": i, "id": u.get("id"), "error": str(e)})
+                continue
+            except Exception as e:   # the HTTPException of _check_when
+                failed.append({"index": i, "id": u.get("id"), "error": getattr(e, "detail", str(e))})
+                continue
+            for k, v in fields.items():
+                setattr(task, k, v)
+            changed.append(task)
+            before.append(snapshot)
+        self.db.commit()
+        for task in changed:
+            self.db.refresh(task)
+        self.updated += changed
+        if changed:
+            self._event("updated", changed, before)
+        result = {"updated": [task_json(t, self.cats) for t in changed], "count": len(changed)}
+        if failed:
+            result["failed"] = failed
+        return result
+
+    def _changes(self, task: Task, u: dict) -> dict:
+        """The task's fields after the update u, checked by the caller."""
+        f = {k: getattr(task, k) for k in ("text", "year", "month", "week", "day", "start_time", "end_time",
+                                             "location", "note", "category_id", "status", "done")}
+        if "name" in u:
+            name = " ".join(str(u["name"] or "").split())
+            if not name:
+                raise ValueError("Tên việc không được trống")
+            f["text"] = name[:500]
+        if u.get("date") or u.get("scope"):
+            scope = u.get("scope") or level_of(task)
+            if scope not in LEVELS:
+                raise ValueError(f"scope không hợp lệ: {scope}")
+            day = date.fromisoformat(str(u["date"])) if u.get("date") else _anchor(task)
+            f.update(year=day.year, month=None if scope == "year" else day.month,
+                     week=_week_row(day) if scope == "week" else None, day=day.day if scope == "day" else None)
+            if scope != "day":
+                f.update(start_time=None, end_time=None)
+        if "start" in u:
+            f["start_time"] = _parse_time(u["start"]) if u["start"] else None
+            if u["start"] and f["start_time"] is None:
+                raise ValueError(f"Giờ bắt đầu không hợp lệ: {u['start']}")
+        if "end" in u:
+            f["end_time"] = _parse_time(u["end"]) if u["end"] else None
+            if u["end"] and f["end_time"] is None:
+                raise ValueError(f"Giờ kết thúc không hợp lệ: {u['end']}")
+        if f["start_time"] is None:
+            f["end_time"] = None
+        for key in ("location", "note"):
+            if key in u:
+                f[key] = (str(u[key] or "").strip()[:200 if key == "location" else 5000]) or None
+        if "category" in u:
+            cid, found = self._category_id(u["category"])
+            if not found:
+                raise ValueError(f"Không có danh mục \"{u['category']}\"")
+            f["category_id"] = cid
+        if "status" in u:
+            if u["status"] not in STATUS_VI:
+                raise ValueError(f"Trạng thái không hợp lệ: {u['status']}")
+            f["status"], f["done"] = u["status"], u["status"] == "done"
+        return f
+
+    def delete_tasks(self, ids: list) -> dict:
+        if not isinstance(ids, list) or not ids:
+            raise ValueError("ids phải là danh sách có ít nhất 1 id")
+        room = MAX_DELETE_PER_TURN - len(self.deleted)
+        if room <= 0:
+            return {"error": "Đã xoá quá nhiều việc trong một câu hỏi"}
+        gone, missing = [], []
+        for task_id in ids[:min(MAX_CHANGE, room)]:
+            task = self._own(task_id)
+            if task is None:
+                missing.append(str(task_id))
+                continue
+            gone.append(task)
+        if not gone:
+            return {"deleted": [], "count": 0, "not_found": missing}
+        names = [task_json(t, self.cats) for t in gone]
+        self._event("deleted", gone)
+        self.deleted += self.events[-1]["tasks"]
+        for task in gone:
+            self.db.delete(task)
+        self.db.commit()
+        result = {"deleted": [{"name": n["name"], "when": n["when"]} for n in names], "count": len(gone)}
+        if missing:
+            result["not_found"] = missing
+        return result
+
     def run(self, name: str, args: dict) -> dict:
         fn = {"list_tasks": self.list_tasks, "task_stats": self.task_stats, "search_tasks": self.search_tasks,
-              "create_tasks": self.create_tasks}.get(name)
+              "create_tasks": self.create_tasks, "update_tasks": self.update_tasks,
+              "delete_tasks": self.delete_tasks}.get(name)
         if fn is None:
             return {"error": f"Không có công cụ {name}"}
         try:
             return fn(**args)
         except (TypeError, ValueError) as e:   # bad arguments from the model: let it retry
             return {"error": f"Tham số không hợp lệ: {e}"}
+
+
+def _anchor(t: Task) -> date:
+    """A day inside the task's period and its month (a week can start in the previous month)."""
+    a, _ = period_of(t)
+    if t.month is not None and (a.year, a.month) != (t.year, t.month):
+        return date(t.year, t.month, 1)
+    return a
 
 
 def _week_row(d: date) -> int:
@@ -365,6 +507,48 @@ TOOL_DECLARATIONS = [
                 },
             },
             "required": ["tasks"],
+        },
+    },
+    {
+        "name": "update_tasks",
+        "description": (
+            "Sửa các việc có sẵn theo id (lấy id từ list_tasks / search_tasks). Chỉ gửi các trường cần đổi. "
+            "Đổi thời gian: date (+ scope nếu đổi cấp); giờ giữ nguyên nếu không gửi start/end. "
+            "Gửi chuỗi rỗng \"\" để xoá giờ, địa điểm, ghi chú hoặc danh mục."
+        ),
+        "parameters_json_schema": {
+            "type": "object",
+            "properties": {
+                "updates": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "name": {"type": "string"},
+                            "date": {"type": "string", "description": "YYYY-MM-DD, ngày mới (hoặc một ngày trong tuần/tháng/năm mới)"},
+                            "scope": {"type": "string", "enum": list(LEVELS)},
+                            "start": {"type": "string", "description": "HH:MM, hoặc \"\" để bỏ giờ (thành Cả ngày)"},
+                            "end": {"type": "string", "description": "HH:MM, hoặc \"\""},
+                            "location": {"type": "string"},
+                            "note": {"type": "string", "description": "Ghi chú mới (thay toàn bộ ghi chú cũ)"},
+                            "category": {"type": "string", "description": "Tên danh mục có sẵn, hoặc \"\""},
+                            "status": {"type": "string", "enum": ["todo", "doing", "done", "delayed"]},
+                        },
+                        "required": ["id"],
+                    },
+                },
+            },
+            "required": ["updates"],
+        },
+    },
+    {
+        "name": "delete_tasks",
+        "description": "Xoá các việc theo id (lấy id từ list_tasks / search_tasks). Tối đa 20 mỗi lần.",
+        "parameters_json_schema": {
+            "type": "object",
+            "properties": {"ids": {"type": "array", "items": {"type": "string"}}},
+            "required": ["ids"],
         },
     },
 ]

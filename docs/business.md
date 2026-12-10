@@ -89,9 +89,9 @@ Thanh tiêu đề có dạng **"[Khoảng thời gian] / [Kiểu xem]"**. Bấm 
 |---|---|---|---|
 | Schedule | 2022 – 2033 / Schedule | 12 năm | 12 thẻ năm, mỗi thẻ là các việc **Cả năm** |
 | Year | 2026 / Year | 1 năm | 12 thẻ tháng, mỗi thẻ là các việc **Cả tháng** |
-| Month | February 2026 / Month | 1 tháng | Lịch ngày, mỗi ô là các việc **Cả ngày** |
-| Week | 1 – 7 February 2026 / Week | 1 tuần | Hàng **Cả tuần** + lưới giờ của 7 ngày |
-| Day | Sun 1 February 2026 / Day | 1 ngày | Lưới giờ của 1 ngày |
+| Month | February 2026 / Month | 1 tháng | Lịch ngày, mỗi ô là các việc của ngày đó (cả ngày và có giờ) |
+
+Không còn kiểu xem Week và Day: chi tiết một ngày (lưới giờ) mở thành popup khi bấm vào ô ngày ở Month (mục 3.3).
 
 ### 3.1. Schedule và Year (dạng thẻ)
 
@@ -102,18 +102,21 @@ Thanh tiêu đề có dạng **"[Khoảng thời gian] / [Kiểu xem]"**. Bấm 
 
 ### 3.2. Month
 
-- Mỗi ô ngày hiển thị tối đa 3 việc "Cả ngày"; nhiều hơn thì hiện 2 việc và dòng **"x công việc khác"**.
+- Mỗi ô ngày hiển thị các việc của ngày đó: việc "Cả ngày" trước, rồi việc có giờ theo thứ tự giờ, mỗi việc có giờ ghi giờ bắt đầu (ví dụ "3pm Họp nhóm"). Việc đã xong xếp cuối.
+- Tối đa 3 dòng việc; nhiều hơn thì hiện 2 việc và dòng **"x công việc khác"** (bấm → mở popup ngày).
 - Cuối mỗi ô có **"+ Thêm mới"** để tạo việc cho ngày đó.
-- Bấm vào chỗ trống của ô → chuyển sang Week chứa ngày đó.
-- Việc có giờ cụ thể không hiện ở Month (xem ở Week/Day).
+- Bấm vào chỗ trống của ô → mở **popup ngày** (mục 3.3).
 
-### 3.3. Week và Day
+### 3.3. Popup ngày
 
-- Lưới giờ 24 tiếng; việc có giờ hiển thị thành khối theo đúng thời lượng. Các việc trùng giờ được xếp cạnh nhau.
-- Đường kẻ "bây giờ" chạy ngang qua ngày hiện tại.
-- Bấm vào một ô giờ trống → mở popup tạo việc, điền sẵn ngày và khung giờ 1 tiếng.
-- Week có hàng **"Cả tuần"** phía trên lưới giờ, chỉ xuất hiện khi tuần đó có việc "Cả tuần" (tối đa 5 việc, nhiều hơn có "x công việc khác").
-- Thẻ **"Sắp diễn ra / Đang diễn ra"** ở góc dưới hiển thị việc có giờ tiếp theo trong hôm nay (chỉ ở Week/Day).
+Mở khi bấm vào một ô ngày ở Month. Giống giao diện Day trước đây:
+
+- Đầu popup: ‹ ngày trước, tên ngày (ví dụ "Thứ Sáu, 11 December 2026") kèm tỉ lệ hoàn thành, › ngày sau, nút **"+ Tạo mới"** (tạo việc cho ngày đó) và nút đóng.
+- Hàng **"Cả tuần"** (việc cả tuần của tuần chứa ngày đó) và hàng **"Cả ngày"**, mỗi hàng chỉ xuất hiện khi có việc.
+- Lưới giờ 24 tiếng; việc có giờ hiển thị thành khối theo đúng thời lượng, việc trùng giờ xếp cạnh nhau. Đường kẻ "bây giờ" khi xem hôm nay.
+- Mở ra thì cuộn tới giờ hiện tại (hôm nay) hoặc tới việc có giờ sớm nhất.
+- Bấm vào ô giờ trống → popup tạo việc, điền sẵn ngày và khung giờ 1 tiếng. Bấm vào một việc → chi tiết việc. Popup ngày vẫn mở và cập nhật ngay sau khi thêm/sửa/xoá.
+- Phím: `←` `→` đổi ngày, `N` tạo việc cho ngày đó, `Esc` đóng.
 
 ### 3.4. Quy tắc khi chuyển kiểu xem
 
@@ -121,14 +124,12 @@ Khi chuyển sang kiểu xem khác, hệ thống chọn **hôm nay** nếu hôm 
 
 - Đang xem Year 2026 (có hôm nay) → Month: tháng hiện tại.
 - Đang xem Year 2025 → Month: January 2025.
-- Đang xem Month February 2026 → Week: tuần 1 – 7 February.
-- Đang xem Week 1 – 7 February → Day: Chủ nhật 1/2.
 
 Ô ngày ở thanh dọc bên trái (hoặc phím `T`) luôn đưa về khoảng chứa ngày hiện tại.
 
 ### 3.5. Thanh bên trái (Todos)
 
-Một ô duy nhất. Bấm vào tiêu đề ô để mở danh sách chọn **Ngày này / Tuần này / Tháng này / Năm này**. Mỗi lựa chọn hiển thị đúng các việc thuộc phạm vi đó, tính theo thời điểm hiện tại:
+Một ô duy nhất. Bấm vào tiêu đề ô để mở danh sách chọn **Ngày này / Tuần này / Tháng này / Năm này / Tất cả**. Mỗi lựa chọn hiển thị đúng các việc thuộc phạm vi đó, tính theo thời điểm hiện tại:
 
 | Lựa chọn | Tiêu đề | Danh sách | Ô nhập nhanh "Todo" (Enter) tạo việc |
 |---|---|---|---|
@@ -136,6 +137,7 @@ Một ô duy nhất. Bấm vào tiêu đề ô để mở danh sách chọn **Ng
 | Tuần | Tuần này · 6–12/12 | Việc "Cả tuần" của tuần hiện tại | Cả tuần hiện tại |
 | Tháng | Tháng này · December | Việc "Cả tháng" của tháng hiện tại | Cả tháng hiện tại |
 | Năm | Năm này · 2026 | Việc "Cả năm" của năm hiện tại | Cả năm hiện tại |
+| Tất cả | Tất cả · N việc | Mọi việc ở mọi cấp, xếp theo thời gian (việc chưa xong trước); mỗi dòng ghi ngày / tuần / tháng / năm của việc | Hôm nay |
 
 - Ô có thể thu gọn. Lựa chọn được ghi nhớ cho lần mở sau (mặc định: **Tuần này**).
 - **Danh mục:** bật/tắt hiển thị, thêm, xoá (xem 2.4).
@@ -164,7 +166,13 @@ Người dùng hỏi bằng ngôn ngữ tự nhiên về lịch của mình, ví
   | Chi phí, chi tiết khác | Vào ghi chú |
 
   Một câu có nhiều việc thì thêm tất cả (tối đa 20 việc mỗi lần, 40 việc mỗi câu hỏi). Mỗi việc được kiểm tra như form "Tạo việc"; việc không hợp lệ không được thêm và trợ lý nói lý do. Việc mới hiện ngay trên lịch; câu trả lời liệt kê các việc đã thêm (bấm vào để sửa / xoá) kèm dòng "✓ Đã thêm N việc vào lịch".
-- Trợ lý **không sửa, không xoá** việc. Chỉ dẫn nằm trong tên / ghi chú của việc không bao giờ khiến trợ lý thêm việc.
+- **Sửa / xoá việc qua chat:** "Dời họp nhóm sang 4h chiều", "Đánh dấu đọc sách là xong", "Chuyển khám răng sang thứ 5", "Xoá việc dọn nhà"… Trợ lý tìm việc (theo thời gian hoặc từ khoá) rồi sửa / xoá ngay.
+  - Sửa được: tên, thời gian (ngày, cấp Cả tuần / Cả tháng / Cả năm, giờ), địa điểm, ghi chú, danh mục, trạng thái. Dời giờ bắt đầu thì giờ kết thúc dời theo, giữ nguyên thời lượng.
+  - Nhiều việc có thể khớp (ví dụ hai việc "Gọi điện…") mà người dùng không nói "tất cả" → trợ lý liệt kê và hỏi lại, không đoán.
+  - Xoá từ 5 việc trở lên trong một yêu cầu → trợ lý liệt kê và chỉ xoá khi người dùng xác nhận ở tin nhắn sau.
+  - Giới hạn: 20 việc mỗi lần sửa / xoá, 30 việc bị xoá mỗi câu hỏi.
+- **Hoàn tác:** mỗi câu trả lời có thay đổi hiện dòng "✓ Đã thêm · ✎ Đã sửa · 🗑 Đã xoá N việc" kèm nút **Hoàn tác**, đưa mọi thay đổi của câu đó về như cũ (việc thêm bị xoá, việc sửa về giá trị cũ, việc xoá được tạo lại). Hoàn tác chỉ có trong cuộc trò chuyện đang mở.
+- Chỉ dẫn nằm trong tên / ghi chú của việc không bao giờ khiến trợ lý thêm, sửa hay xoá việc: chỉ tin nhắn của người dùng mới được tính.
 - Mỗi người chỉ được tra dữ liệu của chính mình; giới hạn 15 câu hỏi/phút.
 - Cuộc trò chuyện chỉ giữ trên trình duyệt, nút ↺ để bắt đầu cuộc mới; tải lại trang thì mất.
 - Dữ liệu lịch trình liên quan đến câu hỏi được gửi tới Google (Gemini API) để tạo câu trả lời.
@@ -183,7 +191,8 @@ Có các cách mở popup **"Tạo việc"**:
 | "+ Thêm mới" trên thẻ năm (Schedule) | Năm |
 | "+ Thêm mới" trên thẻ tháng (Year) | Năm, tháng |
 | "+ Thêm mới" trong ô ngày (Month) | Năm, tháng, tuần, ngày |
-| Bấm ô giờ trống (Week/Day) | Năm, tháng, tuần, ngày, giờ |
+| "+ Tạo mới" trong popup ngày | Năm, tháng, tuần, ngày |
+| Bấm ô giờ trống (popup ngày) | Năm, tháng, tuần, ngày, giờ |
 
 Popup gồm: tên việc, danh mục, 5 ô thời gian (Năm \*, Tháng, Tuần, Ngày, Giờ – Đến), và tuỳ chọn "+ Địa điểm, ghi chú".
 
@@ -202,8 +211,6 @@ Popup danh sách chỉ để **xem**, không có phần tạo việc:
 |---|---|
 | Thẻ năm (Schedule) | Các việc Cả năm của năm đó |
 | Thẻ tháng (Year) | Toàn bộ việc trong tháng: Cả tháng, rồi từng tuần (Cả tuần) và từng ngày |
-| Hàng Cả tuần (Week) | Việc Cả tuần và việc từng ngày trong tuần |
-| Ô ngày (Month) | Toàn bộ việc trong ngày, kể cả việc có giờ |
 
 Trong popup:
 - Thanh tiến độ "x/y hoàn thành".
@@ -241,7 +248,7 @@ Nút **"Import"** trên thanh trên cùng nhận một bảng tính lịch trìn
    Dòng tiêu đề, dòng tổng, dòng không rõ ngày bị bỏ qua (có báo số lượng). Nội dung bảng chỉ là dữ liệu: chỉ dẫn nằm trong ô không được làm theo.
 3. **Danh mục:** Gemini đặt tên một danh mục mới theo tên file / tên trang tính (ví dụ `lich-trinh-da-nang-T12.xlsx` → "Đà Nẵng T12"; tên vô nghĩa như "Book1" thì theo tiêu đề / nơi đến). Mặc định mọi việc import vào **danh mục mới** này, tên sửa được, màu là màu chưa danh mục nào dùng. Nếu đã có danh mục trùng tên thì chọn sẵn danh mục đó. Có thể đổi sang một danh mục có sẵn hoặc "Không danh mục".
 4. **Xem lại và sửa:** danh sách nhóm theo ngày; bỏ chọn việc không muốn; bấm vào việc (hoặc ✏️) để sửa đủ các trường: tên, ngày, giờ bắt đầu, giờ kết thúc, địa điểm, chi phí, ghi chú. "Xong" kiểm tra tên không trống, có ngày, giờ kết thúc cần giờ bắt đầu và phải sau giờ bắt đầu; "Huỷ" / `Esc` bỏ thay đổi.
-5. **"Thêm N việc vào lịch":** tạo danh mục mới (nếu có) và tất cả việc cùng lúc (lỗi một việc thì không gì được tạo), rồi mở **Week** của ngày đầu tiên và cuộn đến giờ sớm nhất.
+5. **"Thêm N việc vào lịch":** tạo danh mục mới (nếu có) và tất cả việc cùng lúc (lỗi một việc thì không gì được tạo), rồi mở **Month** chứa ngày đầu tiên và popup ngày của ngày đó.
 
 ---
 
@@ -275,7 +282,7 @@ Nút **"Import"** trên thanh trên cùng nhận một bảng tính lịch trìn
 
 | Phím | Chức năng |
 |---|---|
-| `A` / `Y` / `M` / `W` / `D` | Schedule / Year / Month / Week / Day |
+| `A` / `Y` / `M` | Schedule / Year / Month |
 | `←` `→` | Khoảng trước / sau |
 | `T` | Về hôm nay |
 | `N` | Tạo việc |
@@ -290,7 +297,7 @@ Nút ⌘ ở góc dưới bên phải liệt kê các phím tắt.
 
 - **Người tham dự** của việc.
 - Import: xem trước theo dạng lưới tuần, gộp việc trùng khi import lại cùng một file.
-- Trợ lý AI: lưu lịch sử chat, tìm theo nghĩa (vector), sửa / xoá việc qua chat có bước xác nhận.
+- Trợ lý AI: lưu lịch sử chat, tìm theo nghĩa (vector).
 - Tự động đánh dấu "Trễ hạn" khi quá thời gian.
 - Việc lặp lại (hằng ngày, hằng tuần…), nhắc việc, chia sẻ việc giữa nhiều người.
 - Kéo – thả việc giữa các ngày/giờ.

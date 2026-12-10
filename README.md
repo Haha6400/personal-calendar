@@ -21,7 +21,7 @@ Open http://localhost:8000. API docs: http://localhost:8000/docs.
 
 Tables are created automatically on startup (new columns are added with `ALTER TABLE … IF NOT EXISTS` in `app/main.py`).
 
-Views: Schedule (12 year cards), Year (12 month cards), Month (day grid), Week and Day (hour grid). A task belongs to a whole year, month, week, day, or a time on a day. Shortcuts: `A` `Y` `M` `W` `D`, `←` `→` previous/next, `T` today, `N` new task (the ⌘ button lists them).
+Views: Schedule (12 year cards), Year (12 month cards), Month (day grid; each day lists its tasks with their times, and a click opens that day on an hour grid in a popup). A task belongs to a whole year, month, week, day, or a time on a day. Shortcuts: `A` `Y` `M`, `←` `→` previous/next, `T` today, `N` new task (the ⌘ button lists them).
 
 ## API
 
@@ -66,8 +66,8 @@ The free Render plan sleeps after 15 minutes without traffic: the first visit af
 The chat that the ✦ button of the left rail (key `I`) shows in place of the Todos cards answers questions about the user's own schedule with Gemini.
 Set `GEMINI_API_KEY` in `backend/.env` (optional: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`). The model looks
 tasks up (and adds them) through tools bound to the logged-in user (`backend/app/assistant_tools.py`):
-`list_tasks`, `task_stats`, `search_tasks`, and `create_tasks` (adds the tasks the user asks for; the page gets them as a `created` event). `POST /api/chat` `{messages: [{role, text}], today?, now?}`
-streams server-sent events: `text`, `tool`, `created`, `error`, `done`.
+`list_tasks`, `task_stats`, `search_tasks`, and `create_tasks` / `update_tasks` / `delete_tasks` (the changes the user asks for; the page gets them as `created` / `updated` / `deleted` events and can undo them). `POST /api/chat` `{messages: [{role, text}], today?, now?}`
+streams server-sent events: `text`, `tool`, `created`, `updated` (with `before`), `deleted`, `error`, `done`.
 
 ## Import
 
