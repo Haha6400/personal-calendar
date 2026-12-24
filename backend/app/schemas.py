@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime, time
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 HEX_COLOR = r"^#[0-9a-fA-F]{6}$"
 Status = Literal["todo", "doing", "done", "delayed"]
@@ -123,3 +123,33 @@ class SyncIn(BaseModel):
 class SyncOut(BaseModel):
     notifications: list[NotificationOut]
     tasks: list[TaskOut]   # tasks that just became "delayed"
+
+
+class ExportIn(BaseModel):
+    kind: Literal["year", "month"]
+    ratio: Literal["16:9", "3:4"]
+    year: int = Field(ge=1900, le=9998)   # a month's last week may reach into the next year
+    month: int | None = Field(default=None, ge=1, le=12)
+    today: date   # the user's local date, printed on the page
+
+    @model_validator(mode="after")
+    def _month_of_kind(self):
+        if (self.kind == "month") != (self.month is not None):
+            raise ValueError("Kế hoạch tháng cần có tháng, kế hoạch năm thì không")
+        return self
+
+
+class ExportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    kind: str
+    ratio: str
+    year: int
+    month: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TickIn(BaseModel):
+    task_id: uuid.UUID
+    done: bool

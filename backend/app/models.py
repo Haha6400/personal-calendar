@@ -106,3 +106,24 @@ class Notification(Base):
     day: Mapped[date] = mapped_column(Date)
     seen: Mapped[bool] = mapped_column(Boolean, default=False)   # shown in the corner popup
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class HtmlExport(Base):
+    """A plan saved as an HTML page. `html` is the whole page, tick boxes included: a click on one rewrites it."""
+
+    __tablename__ = "html_exports"
+    __table_args__ = (
+        Index("ix_html_exports_user_created", "user_id", "created_at"),
+        CheckConstraint("(kind = 'year' AND month IS NULL) OR (kind = 'month' AND month BETWEEN 1 AND 12)",
+                        name="ck_html_exports_period"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(8))    # year | month
+    ratio: Mapped[str] = mapped_column(String(8))   # 16:9 | 3:4
+    year: Mapped[int] = mapped_column(Integer)
+    month: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    html: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

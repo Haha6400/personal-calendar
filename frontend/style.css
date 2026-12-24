@@ -1321,3 +1321,51 @@ span.mv-more { padding: 2px 6px; }
 .overdue-list .more { padding: 2px 8px; font-size: 12px; color: #8a8a8a; }
 .overdue-text { margin: 10px 2px 12px; font-size: 13px; color: #555; }
 .overdue-foot { display: flex; justify-content: flex-end; }
+
+/* ---------- Export ---------- */
+@media (max-width: 1600px) {   /* Import / Export: icons only, to leave room for the title */
+  .import-btn { padding: 0 15px; }
+  .import-btn span { display: none; }
+}
+@media (min-width: 1101px) and (max-width: 1250px) {
+  .topbar { gap: 4px; padding-left: 28px; padding-right: 20px; }
+  .topbar .dark-btn { padding: 0 18px; }
+}
+.export-dialog { width: min(980px, calc(100vw - 32px)); }
+.export-dialog .dlg-head h2 { text-align: left; margin-left: 4px; }
+.exp-form { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 24px; min-height: 0; margin-top: 16px; }
+.exp-options { display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow-y: auto; padding: 4px; }
+.exp-options fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.exp-options legend, .exp-period label { padding: 0; font-size: 13px; font-weight: 600; color: var(--text-dim); }
+.exp-options legend { margin-bottom: 6px; }
+.exp-seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface); }
+.exp-seg label { flex: 1; position: relative; cursor: pointer; }
+.exp-seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.exp-seg span { display: flex; align-items: center; justify-content: center; gap: 8px; height: 36px; border-radius: 9px; font-weight: 500; white-space: nowrap; }
+.exp-seg input:checked + span { background: #000; color: #fff; }
+.exp-seg input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent); }
+.exp-seg i { border: 1.5px solid currentColor; border-radius: 2px; }
+.exp-seg i.wide { width: 18px; height: 10px; }
+.exp-seg i.tall { width: 11px; height: 15px; }
+.exp-period { display: flex; gap: 8px; }
+.exp-period label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.exp-period select { height: 42px; padding: 0 12px; border-radius: 12px; font-size: 14px; font-weight: 400; }
+.exp-options .imp-warn { margin: 0; }
+.exp-options .primary-btn { flex-shrink: 0; margin-top: auto; }
+.exp-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; height: min(560px, calc(100vh - 180px)); }
+.exp-preview { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 20px; border-radius: 16px; background: var(--surface-2); }
+.exp-preview canvas { display: block; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; background: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.14); }
+@media (max-width: 720px) {
+  .exp-form { grid-template-columns: 1fr; overflow-y: auto; }
+  .exp-options { overflow: visible; }
+  .exp-side { height: auto; order: -1; }
+  .exp-preview { flex: none; height: 320px; }
+}
+.exp-saved h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-dim); }
+.exp-saved ul { list-style: none; max-height: 132px; margin: 0; padding: 0; overflow-y: auto; }
+.exp-saved li { display: flex; align-items: center; gap: 4px; min-height: 42px; padding: 0 4px 0 12px; border-radius: 10px; }
+.exp-saved li:hover { background: var(--surface); }
+.exp-saved-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.exp-saved-name small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
+.exp-saved a { text-decoration: none; }
+.exp-saved .empty { color: var(--text-dim); font-size: 13px; }

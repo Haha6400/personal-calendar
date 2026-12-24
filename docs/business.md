@@ -278,6 +278,31 @@ Nút **"Import"** trên thanh trên cùng nhận một bảng tính lịch trìn
 4. **Xem lại và sửa:** danh sách nhóm theo ngày; bỏ chọn việc không muốn; bấm vào việc (hoặc ✏️) để sửa đủ các trường: tên, ngày, giờ bắt đầu, giờ kết thúc, địa điểm, chi phí, ghi chú. "Xong" kiểm tra tên không trống, có ngày, giờ kết thúc cần giờ bắt đầu và phải sau giờ bắt đầu; "Huỷ" / `Esc` bỏ thay đổi.
 5. **"Thêm N việc vào lịch":** tạo danh mục mới (nếu có) và tất cả việc cùng lúc (lỗi một việc thì không gì được tạo), rồi mở **Month** chứa ngày đầu tiên và popup ngày của ngày đó.
 
+### 4.6. Export kế hoạch ra PDF / ảnh / HTML
+
+Nút **"Export"** trên thanh trên cùng (phím `E`) xuất kế hoạch của một năm hoặc một tháng thành **một trang**, có xem trước.
+
+| Lựa chọn | Giá trị |
+|---|---|
+| Kế hoạch | **Năm** hoặc **Tháng**; mặc định là khoảng đang xem (Schedule → năm) |
+| Loại file | **PDF**, **ảnh PNG** hoặc **HTML** (trang có ô tích bấm được, xem bên dưới) |
+| Khổ | **16:9** (ngang; ảnh 3840 × 2160) hoặc **3:4** (dọc; ảnh 2400 × 3200) |
+
+- **Kế hoạch năm:** các việc "Cả năm" và 12 thẻ tháng với các việc "Cả tháng" (như kiểu xem Year; việc theo tuần/ngày không có trong trang này).
+- **Kế hoạch tháng:** các việc "Cả tháng" và lịch tháng; việc "Cả tuần" nằm ngang đầu mỗi tuần, việc trong ngày nằm ở ô ngày.
+- Mỗi việc có một **ô tích**: đã tích là hoàn thành, để trống là chưa xong. File không phân biệt Cần làm / Đang làm / Trễ hạn.
+- Danh mục đang ẩn thì không xuất. Ô tìm kiếm không ảnh hưởng đến file.
+- Cỡ chữ tự giảm để đủ chỗ. Nếu vẫn không đủ, phần còn lại gộp thành **"+ x việc khác"**; tên việc dài hơn 4 dòng bị rút gọn. Cả hai trường hợp đều được báo trong popup trước khi tải.
+- Trang PDF là hình ảnh: không chọn hay tìm được chữ trong đó.
+
+**File HTML:**
+
+- Nút **"Tạo trang HTML"** lưu trang vào tài khoản của người dùng (bảng `html_exports`) và mở trang trong tab mới. Mỗi lần tạo là một file mới; trang hiện đủ mọi việc (dài thêm khi nhiều việc, không gộp).
+- Bấm ô tích (hoặc tên việc) → việc được tích và **bị gạch ngang**, số "x/y việc hoàn thành" cập nhật, và HTML đã lưu được cập nhật ngay. Bấm lại để bỏ tích. Nếu không lưu được, dấu tích trở lại như cũ và có báo lỗi.
+- Trang là **bản chụp** tại lúc xuất: tích trong trang không đổi trạng thái việc trên lịch, và sửa việc trên lịch không đổi trang đã xuất.
+- Danh sách **"File HTML đã lưu"** trong popup Export: **Mở**, **Tải về**, **Xoá**. Chỉ chủ tài khoản (đã đăng nhập) mở được trang đã lưu.
+- **Bản tải về** mở được không cần đăng nhập; dấu tích trong bản này chỉ lưu ở trình duyệt đang dùng, không về tài khoản. Trang có ghi rõ và có link mở bản đã lưu.
+
 ---
 
 ## 5. Quy tắc nghiệp vụ (hệ thống kiểm tra)
@@ -314,6 +339,7 @@ Nút **"Import"** trên thanh trên cùng nhận một bảng tính lịch trìn
 | `←` `→` | Khoảng trước / sau |
 | `T` | Về hôm nay |
 | `N` | Tạo việc |
+| `E` | Export kế hoạch |
 | `B` | Mở / đóng Thông báo |
 | `I` | Mở / đóng Trợ lý AI |
 | `Esc` | Đóng popup |

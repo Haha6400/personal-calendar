@@ -21,7 +21,7 @@ Open http://localhost:8000. API docs: http://localhost:8000/docs.
 
 Tables are created automatically on startup (new columns are added with `ALTER TABLE … IF NOT EXISTS` in `app/main.py`).
 
-Views: Schedule (12 year cards), Year (12 month cards), Month (day grid; each day lists its tasks with their times, and a click opens that day on an hour grid in a popup). A task belongs to a whole year, month, week, day, or a time on a day. Shortcuts: `A` `Y` `M`, `←` `→` previous/next, `T` today, `N` new task (the ⌘ button lists them).
+Views: Schedule (12 year cards), Year (12 month cards), Month (day grid; each day lists its tasks with their times, and a click opens that day on an hour grid in a popup). A task belongs to a whole year, month, week, day, or a time on a day. Shortcuts: `A` `Y` `M`, `←` `→` previous/next, `T` today, `N` new task, `E` export (the ⌘ button lists them).
 
 ## API
 
@@ -41,6 +41,9 @@ Views: Schedule (12 year cards), Year (12 month cards), Month (day grid; each da
 | POST | `/api/notifications/sync` | `{now}` (the browser's local time) → marks tasks past their time and not done as `delayed`, one notification each; → `{notifications, tasks}` (tasks that just changed) |
 | GET | `/api/notifications` | newest day first |
 | POST | `/api/notifications/seen` | all shown (the corner popup) |
+| GET/POST | `/api/exports` | saved HTML plans / create `{kind: year\|month, ratio: 16:9\|3:4, year, month?, today}` |
+| GET | `/api/exports/{id}` | the saved page; `?download=true` = as a file |
+| PATCH/DELETE | `/api/exports/{id}` | `{task_id, done}` ticks a box in the saved page / delete |
 | DELETE | `/api/notifications?day=YYYY-MM-DD` / `/api/notifications/{id}` | one day's (all without `day`) / one |
 
 ## Deploy (Render + Neon)
@@ -79,3 +82,13 @@ The "Import" button reads a trip plan from a spreadsheet. `POST /api/import/pars
 ≤ 5 MB, or `url` of a Google Sheet shared by link; `today?`) turns the sheet into text and asks Gemini for
 `{trip, category, items: [{name, date, start, end, location, cost, note}], skipped, truncated}` (category: a name Gemini makes from the file / tab names). Nothing is saved: the page
 shows the items for review, then creates the chosen ones with `POST /api/tasks/bulk`.
+
+## Export
+
+The "Export" button saves a Year or Month plan as PDF, PNG or HTML, 16:9 or 3:4.
+
+- PDF and PNG are made in the browser (`frontend/export.js`): the page is drawn on a canvas, and the PDF holds that
+  picture. No server call.
+- HTML pages are written by the server (`backend/app/export_html.py`) and kept in the `html_exports` table. A click on
+  a tick box of the opened page updates the stored HTML, not the task itself. A downloaded copy has no login, so it
+  keeps its ticks in the browser (localStorage).

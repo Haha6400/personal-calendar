@@ -223,6 +223,7 @@ function showAuth() {
   closeDay();
   closeDetail();
   if (!$("importDlg").hidden) closeImport();
+  $("exportDlg").hidden = true;
   $("accountMenu").hidden = true;
   $("auth").hidden = false;
   setAuthMode(authMode);
@@ -1450,6 +1451,10 @@ document.addEventListener("keydown", (e) => {
     else if (e.key === "Escape") closeImport();
     return;
   }
+  if (!$("exportDlg").hidden) {
+    if (e.key === "Escape") closeExport();
+    return;
+  }
   if (e.key === "Escape" && !$("chat").hidden) return toggleChat(false);
   if (e.key === "Escape" && !$("notif").hidden) return toggleNotif(false);
   if (e.key === "Escape" && !$("overduePop").hidden) { $("overduePop").hidden = true; return; }
@@ -1459,6 +1464,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") shift(1);
   if (e.key === "Escape") { toggleViewMenu(false); $("shortcutsPop").hidden = true; }
   if (e.key === "n") { e.preventDefault(); openCreate(); return; }
+  if (e.key === "e") { e.preventDefault(); openExport(); return; }
   if (e.key === "i") { e.preventDefault(); toggleChat(); return; }
   if (e.key === "b") { e.preventDefault(); toggleNotif(); return; }
   if (e.key === "t") goToday();
