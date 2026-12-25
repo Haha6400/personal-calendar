@@ -21,7 +21,11 @@ Open http://localhost:8000. API docs: http://localhost:8000/docs.
 
 Tables are created automatically on startup (new columns are added with `ALTER TABLE … IF NOT EXISTS` in `app/main.py`).
 
-Views: Schedule (12 year cards), Year (12 month cards), Month (day grid; each day lists its tasks with their times, and a click opens that day on an hour grid in a popup). A task belongs to a whole year, month, week, day, or a time on a day. Shortcuts: `A` `Y` `M`, `←` `→` previous/next, `T` today, `N` new task, `E` export (the ⌘ button lists them).
+Views: Schedule (12 year cards), Year (12 month cards), Month (day grid; each day lists its tasks with their times, and a click opens that day on an hour grid in a popup). A task belongs to a whole year, month, week, day, or a time on a day. Shortcuts: `A` `Y` `M`, `←` `→` previous/next, `T` today, `N` new task, `E` export, `G` switch look (the ⌘ button lists them).
+
+Two looks, switched with the palette button of the left rail and kept in the browser (`localStorage.look`): Xanh (`green`, default) and
+`poster`. `frontend/style.css` is the shared base; `frontend/themes/green.css` and `poster.css` go on top of it, one at a time. The Year view has a
+renderer per look in `app.js` (`menuMonth`, `posterMonth`); the month pictures are in `frontend/art.js`.
 
 ## API
 

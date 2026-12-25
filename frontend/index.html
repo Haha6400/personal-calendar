@@ -5,8 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Calendar To-do</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Fraunces:opsz,wght@9..144,600..900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <!-- the two looks: only the chosen one applies (see "Look" in app.js); picked here so the page never flashes the other -->
+  <link rel="stylesheet" href="themes/green.css" data-look="green" />
+  <link rel="stylesheet" href="themes/poster.css" data-look="poster" media="not all" />
+  <script>
+    function applyLook(id) {
+      document.documentElement.dataset.look = id;
+      for (const l of document.querySelectorAll("link[data-look]")) l.media = l.dataset.look === id ? "all" : "not all";
+    }
+    try { if (localStorage.getItem("look") === "poster") applyLook("poster"); } catch {}
+  </script>
 </head>
 <body>
   <div class="app" id="app">
@@ -23,6 +33,9 @@
       </button>
       <button class="rail-btn rail-ai" id="railChat" title="Trợ lý AI (I)" aria-label="Trợ lý AI" aria-expanded="false">
         <svg viewBox="0 0 24 24"><path d="M12 2.5 13.9 8.1 19.5 10 13.9 11.9 12 17.5 10.1 11.9 4.5 10 10.1 8.1zM18.5 14.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>
+      </button>
+      <button class="rail-btn" id="railLook">
+        <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c.8 0 1.5-.7 1.5-1.5 0-.4-.2-.7-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>
       </button>
       <div class="spacer"></div>
       <div class="account">
@@ -127,6 +140,7 @@
             <dt><kbd>E</kbd></dt><dd>Export kế hoạch</dd>
             <dt><kbd>B</kbd></dt><dd>Thông báo</dd>
             <dt><kbd>I</kbd></dt><dd>Trợ lý AI</dd>
+            <dt><kbd>G</kbd></dt><dd>Đổi giao diện</dd>
             <dt><kbd>Esc</kbd></dt><dd>Đóng popup</dd>
           </dl>
         </div>
@@ -403,6 +417,7 @@
 
   <div class="toast" id="toast" hidden></div>
 
+  <script src="art.js"></script>
   <script src="app.js"></script>
   <script src="export.js"></script>
 </body>

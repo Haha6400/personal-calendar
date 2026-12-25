@@ -88,16 +88,18 @@ Thanh tiêu đề có dạng **"[Khoảng thời gian] / [Kiểu xem]"**. Bấm 
 | Kiểu xem | Tiêu đề ví dụ | Mũi tên ← → | Nội dung |
 |---|---|---|---|
 | Schedule | 2022 – 2033 / Schedule | 12 năm | 12 thẻ năm, mỗi thẻ là các việc **Cả năm** |
-| Year | 2026 / Year | 1 năm | 12 thẻ tháng, mỗi thẻ là các việc **Cả tháng** |
+| Year | 2026 / Year | 1 năm | 12 tháng, mỗi tháng là các việc **Cả tháng** |
 | Month | February 2026 / Month | 1 tháng | Lịch ngày, mỗi ô là các việc của ngày đó (cả ngày và có giờ) |
 
 Không còn kiểu xem Week và Day: chi tiết một ngày (lưới giờ) mở thành popup khi bấm vào ô ngày ở Month (mục 3.3).
 
-### 3.1. Schedule và Year (dạng thẻ)
+### 3.1. Schedule và Year
 
-- Mỗi thẻ hiển thị: tên năm/tháng, tỉ lệ hoàn thành (ví dụ 2/5) kèm thanh tiến độ, danh sách việc, nút **"+ Thêm mới"**.
+Schedule là các thẻ năm. Year hiển thị 12 tháng theo chế độ giao diện đang chọn (mục 3.9): danh sách theo quý (Xanh) hoặc mỗi tháng một tranh (Poster). Year mở ra ở tháng hiện tại.
+
+- Mỗi năm/tháng hiển thị: tên, tỉ lệ hoàn thành (ví dụ 2/5), danh sách việc, nút **"+ Thêm mới"**.
 - Thẻ hiển thị tối đa 5 dòng việc. Nếu nhiều hơn, thẻ hiện 4 việc và dòng **"x công việc khác"**; bấm vào sẽ mở popup danh sách đầy đủ.
-- Thẻ của năm/tháng hiện tại được tô tím.
+- Năm/tháng hiện tại được đánh dấu: thẻ năm tô màu, tháng có nhãn "Tháng này". Tháng có việc trễ hạn hiện thêm nhãn "x trễ hạn".
 - Bấm vào thẻ: Schedule → Year của năm đó; Year → Month của tháng đó.
 
 ### 3.2. Month
@@ -204,6 +206,15 @@ Người dùng hỏi bằng ngôn ngữ tự nhiên về lịch của mình, ví
 - Thông báo được nhóm theo ngày tạo: "Hôm nay", "Hôm qua", "Thứ Ba, 8/12/2026"…, mới nhất ở trên.
 - Mỗi thông báo: tên việc, thời gian của việc; bấm vào để mở chi tiết việc (cập nhật trạng thái ở đó). Nếu việc đã được cập nhật, dòng ghi trạng thái hiện tại ("Trễ hạn · nay: Hoàn thành"); nếu việc đã bị xoá thì ghi "việc đã xoá".
 - Xoá: **×** xoá một thông báo, **"Xoá"** cạnh tên ngày xoá cả nhóm ngày đó, **"Xoá tất cả"** (có xác nhận). Xoá thông báo không ảnh hưởng đến việc.
+
+### 3.9. Chế độ giao diện (Xanh / Poster)
+
+Bấm nút bảng màu trên thanh dọc bên trái (hoặc phím `G`) để đổi qua lại giữa hai giao diện:
+
+- **Xanh** (mặc định): nền lá xanh, 12 tháng xếp thành danh sách theo quý; mỗi việc ghi kèm danh mục và địa điểm.
+- **Poster**: nét viền đen, màu phẳng, mỗi tháng có một tranh minh hoạ; danh mục của việc là ô màu ở cuối dòng.
+
+Hai chế độ có cùng chức năng và dữ liệu. Lựa chọn được ghi nhớ trên từng trình duyệt. File export không đổi theo chế độ.
 
 ---
 
@@ -342,9 +353,10 @@ Nút **"Export"** trên thanh trên cùng (phím `E`) xuất kế hoạch của 
 | `E` | Export kế hoạch |
 | `B` | Mở / đóng Thông báo |
 | `I` | Mở / đóng Trợ lý AI |
+| `G` | Đổi giao diện Xanh / Poster |
 | `Esc` | Đóng popup |
 
-Nút ⌘ ở góc dưới bên phải liệt kê các phím tắt.
+Nút ⌘ ở cuối thanh dọc bên trái liệt kê các phím tắt.
 
 ---
 

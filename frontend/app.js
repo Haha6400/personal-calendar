@@ -7,7 +7,7 @@ const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const PALETTE = ["#ad8ee8", "#e66f6f", "#5fc77a", "#f2a250", "#4a8ff7",
   "#e7c65a", "#e06c9f", "#9bd16b", "#4fc3d9", "#c58af9"];
 const HOUR_PX = 88;          // must match --hour in style.css
-const CARD_MAX_TASKS = 5;    // lines per month card in Year view; more than this collapses into an "x công việc khác" line
+const CARD_MAX_TASKS = 5;    // lines per month in Year view and per year in Schedule; more than this collapses into an "x công việc khác" line
 const CELL_MAX_TASKS = 3;    // lines per Month cell; more "Cả ngày" tasks than this collapse the same way
 // A task's status shows as the dot before its name; its category colours the text and its box.
 const STATUSES = [
@@ -30,6 +30,8 @@ let search = "";
 let authMode = "login";
 let detailId = null;                   // task shown in the detail popup
 let dayDate = null;                    // day shown in the day popup (a click on a Month cell)
+
+let look = document.documentElement.dataset.look === "poster" ? "poster" : "green";   // see LOOKS
 
 function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -380,7 +382,26 @@ function renderMain() {
   $("yearStats").textContent = `${left} việc còn lại`;
 }
 
-// ---------- Schedule (years) and Year views: a grid of cards ----------
+// ---------- Look: two designs of the same app ----------
+// Each has its stylesheet in themes/ (index.html turns on the chosen one) and its own Year view.
+// The choice is kept in this browser.
+const LOOKS = { green: "Xanh", poster: "Poster" };
+const otherLook = () => (look === "green" ? "poster" : "green");
+function labelLook() {
+  $("railLook").title = `Đổi sang giao diện ${LOOKS[otherLook()]} (G)`;
+  $("railLook").setAttribute("aria-label", `Đổi sang giao diện ${LOOKS[otherLook()]}`);
+}
+function switchLook() {
+  look = otherLook();
+  applyLook(look);   // in index.html
+  try { localStorage.setItem("look", look); } catch {}
+  labelLook();
+  renderAll();
+}
+$("railLook").onclick = switchLook;
+labelLook();
+
+// ---------- Schedule view (years): a grid of cards ----------
 // One card: name, done/total, its tasks (finished ones at the bottom; too many collapse into an
 // "x công việc khác" line that opens the list popup) and "+ Thêm mới". A click opens the period.
 function taskCard({ name, title, list, current, onOpen, onMore, onAdd }) {
@@ -423,25 +444,93 @@ function renderSchedule() {
   return grid;
 }
 
-// Year: 12 months, each card listing its "Cả tháng" tasks.
-function renderYear() {
-  const year = cursor.getFullYear();
-  const grid = el("div", { class: "year-grid" });
-  for (let m = 0; m < 12; m++) {
-    // Clicking a month opens its Month view (today's date when it is the current month).
-    const current = year === today.getFullYear() && m === today.getMonth();
-    grid.append(taskCard({
-      name: MONTHS[m], title: `Xem ${MONTHS[m]}`, current,
-      list: (state.tasks[keyOf(year, m)] || []).filter((t) => levelOf(t) === "month" && isVisible(t)),
-      onOpen: () => setView("month", current ? today : new Date(year, m, 1)),
-      onMore: () => openList("month", new Date(year, m, 1)),
-      onAdd: () => openCreate({ y: year, m }),
-    }));
-  }
-  return grid;
+// ---------- Year view (the home page) ----------
+// 12 months with their "Cả tháng" tasks, drawn as the current look has it: a menu grouped by quarter
+// (Xanh) or a wall of pictures (Poster). A click on a month opens its Month view.
+function monthData(year, m) {
+  const current = year === today.getFullYear() && m === today.getMonth();
+  const list = (state.tasks[keyOf(year, m)] || []).filter((t) => levelOf(t) === "month" && isVisible(t));
+  const shown = list.filter(matchesSearch).sort(byCardOrder);
+  const cut = shown.length > CARD_MAX_TASKS;
+  return {
+    current, total: list.length,
+    done: list.filter((t) => t.done).length,
+    late: list.filter((t) => t.status === "delayed").length,
+    tasks: cut ? shown.slice(0, CARD_MAX_TASKS - 1) : shown,
+    more: cut ? shown.length - (CARD_MAX_TASKS - 1) : 0,
+    noMatch: !shown.length && !!search,
+  };
 }
 
-// A whole-month task in a Year card; clicking it opens its details.
+function monthSection(cls, year, m, d, ...children) {
+  const open = () => setView("month", d.current ? today : new Date(year, m, 1));
+  return el("section", {
+    class: cls + (d.current ? " current" : ""), tabindex: 0, title: `Xem ${MONTHS[m]}`,
+    onclick: open, onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); },
+  }, ...children);
+}
+const inner = (fn) => (e) => { e.stopPropagation(); fn(); };   // a click inside a month that does not open it
+const monthAdd = (cls, year, m) => el("button", { class: cls, onclick: inner(() => openCreate({ y: year, m })) }, "+ Thêm mới");
+const monthMore = (cls, year, m, d) => d.more ? el("button", { class: cls, onclick: inner(() => openList("month", new Date(year, m, 1))) }, `${d.more} công việc khác`) : null;
+
+function menuMonth(year, m) {
+  const d = monthData(year, m);
+  return monthSection("menu-row", year, m, d,
+    el("div", {},
+      el("span", { class: "menu-name" }, MONTHS[m]),
+      d.current ? el("span", { class: "tag fill" }, "Tháng này") : null,
+      d.late ? el("span", { class: "tag" }, `${d.late} trễ hạn`) : null),
+    el("span", { class: "menu-count", title: "Đã xong / tổng số" }, d.total ? `${d.done}/${d.total}` : ""),
+    el("div", { class: "menu-items" },
+      el("ul", {}, d.tasks.map((t) => el("li", {
+        class: "menu-task" + (t.done ? " done" : ""), style: `--c:${catById(t.cat).color}`, title: `${t.text} · ${statusOf(t).label}`,
+        onclick: inner(() => openDetail(t)),
+      }, statusIcon(t), el("div", {}, el("b", {}, t.text), el("small", {}, [catById(t.cat).name, t.location].filter(Boolean).join(", ")))))),
+      d.noMatch ? el("div", { class: "menu-none" }, "Không có việc khớp") : null,
+      monthMore("menu-more", year, m, d),
+      monthAdd("menu-add", year, m)),
+  );
+}
+
+function posterMonth(year, m) {
+  const d = monthData(year, m);
+  const art = el("div", { class: "art" });
+  art.innerHTML = MONTH_ART[m];   // fixed markup of art.js, no user data
+  return monthSection("poster", year, m, d,
+    art,
+    el("h3", {}, MONTHS[m]),
+    el("p", {},
+      d.current ? el("span", { class: "tag" }, "Tháng này") : null,
+      d.total ? `${d.done}/${d.total} việc đã xong` : "Chưa có việc nào",
+      d.late ? el("span", { class: "late" }, `${d.late} trễ hạn`) : null),
+    el("ul", {}, d.tasks.map((t) => el("li", {
+      class: t.done ? "done" : "", style: `--c:${catById(t.cat).color}`, title: `${t.text} · ${statusOf(t).label} · ${catById(t.cat).name}`,
+      onclick: inner(() => openDetail(t)),
+    }, statusIcon(t), el("span", {}, t.text), el("i", { role: "img", "aria-label": catById(t.cat).name })))),
+    d.noMatch ? el("div", { class: "none" }, "Không có việc khớp") : null,
+    el("div", { class: "foot" }, monthAdd("", year, m), monthMore("", year, m, d)),
+  );
+}
+
+// Opens at the current month (its quarter in the menu); a redraw of the same page keeps its scroll position.
+let homeShown = null;   // what the last drawn page was, once the tasks are loaded
+function renderYear() {
+  const year = cursor.getFullYear(), key = user && state.cats.length ? `${look}-${year}` : null;
+  const old = document.querySelector(".home");
+  const keep = old && key && homeShown === key ? old.scrollTop : null;
+  homeShown = key;
+  const home = look === "poster"
+    ? el("div", { class: "home wall" }, MONTHS.map((_, m) => posterMonth(year, m)))
+    : el("div", { class: "home menu" }, [0, 1, 2, 3].map((q) =>
+      el("div", {}, el("h3", {}, `Quý ${q + 1}`), [0, 1, 2].map((i) => menuMonth(year, q * 3 + i)))));
+  queueMicrotask(() => {   // once it is on the page
+    const now = home.querySelector(".current"), target = look === "poster" ? now : now?.parentElement;
+    home.scrollTop = keep ?? (target ? target.offsetTop - 20 : 0);
+  });
+  return home;
+}
+
+// A whole-year task in a Schedule card; clicking it opens its details.
 function renderCardTask(t) {
   return el("li", {
     class: "card-task tbox" + (t.done ? " done" : ""), title: `${t.text} · ${statusOf(t).label}`,
@@ -472,7 +561,7 @@ const STATUS_SVG = {
 function statusSvg(id) {
   const st = STATUSES.find((x) => x.id === id) || STATUSES[0];
   const span = el("span", { class: "status-icon", style: `color:${st.color}`, "aria-hidden": "true" });
-  span.innerHTML = STATUS_SVG[st.id];   // fixed markup above, no user data
+  span.innerHTML = (look === "poster" ? POSTER_STATUS_SVG : STATUS_SVG)[st.id];   // fixed markup, no user data
   return span;
 }
 
@@ -1467,6 +1556,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "e") { e.preventDefault(); openExport(); return; }
   if (e.key === "i") { e.preventDefault(); toggleChat(); return; }
   if (e.key === "b") { e.preventDefault(); toggleNotif(); return; }
+  if (e.key === "g") { switchLook(); return; }
   if (e.key === "t") goToday();
   const v = VIEWS.find((x) => x.key === e.key);
   if (v) setView(v.id);
