@@ -95,11 +95,11 @@ Không còn kiểu xem Week và Day: chi tiết một ngày (lưới giờ) mở
 
 ### 3.1. Schedule và Year
 
-Schedule là các thẻ năm. Year hiển thị 12 tháng theo chế độ giao diện đang chọn (mục 3.9): danh sách theo quý (Xanh) hoặc mỗi tháng một tranh (Poster). Year mở ra ở tháng hiện tại.
+Schedule là các thẻ năm. Year hiển thị 12 tháng theo chế độ giao diện đang chọn (mục 3.9): mỗi tháng một thẻ (Xanh) hoặc mỗi tháng một thẻ có hình minh hoạ ở cuối (Poster). Year mở ra ở tháng hiện tại.
 
-- Mỗi năm/tháng hiển thị: tên, tỉ lệ hoàn thành (ví dụ 2/5), danh sách việc, nút **"+ Thêm mới"**.
+- Mỗi năm/tháng hiển thị: tên, tỉ lệ hoàn thành (ví dụ 2/5; dạng thẻ có thêm thanh tiến độ), danh sách việc, nút **"+ Thêm mới"**.
 - Thẻ hiển thị tối đa 5 dòng việc. Nếu nhiều hơn, thẻ hiện 4 việc và dòng **"x công việc khác"**; bấm vào sẽ mở popup danh sách đầy đủ.
-- Năm/tháng hiện tại được đánh dấu: thẻ năm tô màu, tháng có nhãn "Tháng này". Tháng có việc trễ hạn hiện thêm nhãn "x trễ hạn".
+- Thẻ của năm/tháng hiện tại được tô màu. Ở Poster, tháng hiện tại có nhãn "Tháng này" và tháng có việc trễ hạn có nhãn "x trễ hạn".
 - Bấm vào thẻ: Schedule → Year của năm đó; Year → Month của tháng đó.
 
 ### 3.2. Month
@@ -211,10 +211,10 @@ Người dùng hỏi bằng ngôn ngữ tự nhiên về lịch của mình, ví
 
 Bấm nút bảng màu trên thanh dọc bên trái (hoặc phím `G`) để đổi qua lại giữa hai giao diện:
 
-- **Xanh** (mặc định): nền lá xanh, 12 tháng xếp thành danh sách theo quý; mỗi việc ghi kèm danh mục và địa điểm.
-- **Poster**: nét viền đen, màu phẳng, mỗi tháng có một tranh minh hoạ; danh mục của việc là ô màu ở cuối dòng.
+- **Xanh** (mặc định): nền lá xanh, 12 thẻ tháng; mỗi việc là một ô tô theo màu danh mục.
+- **Poster**: nét viền đen, màu phẳng, mỗi tháng là một thẻ có hình minh hoạ ở cuối; danh mục của việc là ô màu ở cuối dòng.
 
-Hai chế độ có cùng chức năng và dữ liệu. Lựa chọn được ghi nhớ trên từng trình duyệt. File export không đổi theo chế độ.
+Hai chế độ có cùng chức năng và dữ liệu. Lựa chọn được ghi nhớ trên từng trình duyệt. File export theo giao diện đang dùng (xem 4.6).
 
 ---
 
@@ -304,13 +304,17 @@ Nút **"Export"** trên thanh trên cùng (phím `E`) xuất kế hoạch của 
 - Mỗi việc có một **ô tích**: đã tích là hoàn thành, để trống là chưa xong. File không phân biệt Cần làm / Đang làm / Trễ hạn.
 - Danh mục đang ẩn thì không xuất. Ô tìm kiếm không ảnh hưởng đến file.
 - Cỡ chữ tự giảm để đủ chỗ. Nếu vẫn không đủ, phần còn lại gộp thành **"+ x việc khác"**; tên việc dài hơn 4 dòng bị rút gọn. Cả hai trường hợp đều được báo trong popup trước khi tải.
+- File theo **chế độ giao diện** đang dùng (mục 3.9). Ở Xanh là trang trắng, chữ đơn giản. Ở **Poster** là nền kem, nét viền đen và hình minh hoạ của tháng:
+  - Kế hoạch năm: hình nằm cuối mỗi thẻ tháng.
+  - Kế hoạch tháng: khổ 16:9 có thẻ của tháng (tên, việc "Cả tháng", hình) bên trái lịch; khổ 3:4 có hình ngay dưới lịch.
+  - Trong PDF và PNG, việc được ưu tiên hơn hình: thiếu chỗ thì hình nhỏ lại hoặc bị bỏ.
 - Trang PDF là hình ảnh: không chọn hay tìm được chữ trong đó.
 
 **File HTML:**
 
 - Nút **"Tạo trang HTML"** lưu trang vào tài khoản của người dùng (bảng `html_exports`) và mở trang trong tab mới. Mỗi lần tạo là một file mới; trang hiện đủ mọi việc (dài thêm khi nhiều việc, không gộp).
 - Bấm ô tích (hoặc tên việc) → việc được tích và **bị gạch ngang**, số "x/y việc hoàn thành" cập nhật, và HTML đã lưu được cập nhật ngay. Bấm lại để bỏ tích. Nếu không lưu được, dấu tích trở lại như cũ và có báo lỗi.
-- Trang là **bản chụp** tại lúc xuất: tích trong trang không đổi trạng thái việc trên lịch, và sửa việc trên lịch không đổi trang đã xuất.
+- Trang là **bản chụp** tại lúc xuất: tích trong trang không đổi trạng thái việc trên lịch, sửa việc trên lịch hay đổi chế độ giao diện cũng không đổi trang đã xuất.
 - Danh sách **"File HTML đã lưu"** trong popup Export: **Mở**, **Tải về**, **Xoá**. Chỉ chủ tài khoản (đã đăng nhập) mở được trang đã lưu.
 - **Bản tải về** mở được không cần đăng nhập; dấu tích trong bản này chỉ lưu ở trình duyệt đang dùng, không về tài khoản. Trang có ghi rõ và có link mở bản đã lưu.
 

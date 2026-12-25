@@ -131,6 +131,7 @@ class ExportIn(BaseModel):
     year: int = Field(ge=1900, le=9998)   # a month's last week may reach into the next year
     month: int | None = Field(default=None, ge=1, le=12)
     today: date   # the user's local date, printed on the page
+    look: Literal["green", "poster"] = "green"   # the app's mode, which the page takes over
 
     @model_validator(mode="after")
     def _month_of_kind(self):

@@ -25,7 +25,7 @@ Views: Schedule (12 year cards), Year (12 month cards), Month (day grid; each da
 
 Two looks, switched with the palette button of the left rail and kept in the browser (`localStorage.look`): Xanh (`green`, default) and
 `poster`. `frontend/style.css` is the shared base; `frontend/themes/green.css` and `poster.css` go on top of it, one at a time. The Year view has a
-renderer per look in `app.js` (`menuMonth`, `posterMonth`); the month pictures are in `frontend/art.js`.
+renderer per look in `app.js` (`cardMonth`, `posterMonth`); the month pictures are in `frontend/art.js`.
 
 ## API
 
@@ -45,7 +45,7 @@ renderer per look in `app.js` (`menuMonth`, `posterMonth`); the month pictures a
 | POST | `/api/notifications/sync` | `{now}` (the browser's local time) → marks tasks past their time and not done as `delayed`, one notification each; → `{notifications, tasks}` (tasks that just changed) |
 | GET | `/api/notifications` | newest day first |
 | POST | `/api/notifications/seen` | all shown (the corner popup) |
-| GET/POST | `/api/exports` | saved HTML plans / create `{kind: year\|month, ratio: 16:9\|3:4, year, month?, today}` |
+| GET/POST | `/api/exports` | saved HTML plans / create `{kind: year\|month, ratio: 16:9\|3:4, year, month?, today, look?: green\|poster}` |
 | GET | `/api/exports/{id}` | the saved page; `?download=true` = as a file |
 | PATCH/DELETE | `/api/exports/{id}` | `{task_id, done}` ticks a box in the saved page / delete |
 | DELETE | `/api/notifications?day=YYYY-MM-DD` / `/api/notifications/{id}` | one day's (all without `day`) / one |
@@ -96,3 +96,5 @@ The "Export" button saves a Year or Month plan as PDF, PNG or HTML, 16:9 or 3:4.
 - HTML pages are written by the server (`backend/app/export_html.py`) and kept in the `html_exports` table. A click on
   a tick box of the opened page updates the stored HTML, not the task itself. A downloaded copy has no login, so it
   keeps its ticks in the browser (localStorage).
+- Exports follow the look in use. Poster pages add the month pictures of `frontend/art.js`: `export.js` draws them on the
+  canvas, and `export_html.py` copies the script into the page. In PDF and PNG, tasks come before pictures when room is short.

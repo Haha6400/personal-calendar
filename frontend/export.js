@@ -1,26 +1,37 @@
 // ===== Export: a Year or Month plan as one page (16:9 or 3:4), as PDF, PNG or a saved HTML page =====
 // Loaded after app.js and uses its state and helpers. For PDF and PNG the page is drawn on a canvas in the
 // browser; the PDF holds that picture, so both files look the same and nothing is sent to the server.
+// Xanh and Poster (`look` in app.js) each have their own page style; Poster adds the month pictures of art.js.
 // The HTML page is made and kept by the server (backend/app/export_html.py): its tick boxes work.
 
 // w × h: the drawing's units; the file has twice as many pixels. pdf: page size in points.
+// Poster only: arts = picture heights to try; side = width of the month's card beside the calendar.
 const EXP_SIZES = {
-  "16:9": { w: 1920, h: 1080, cols: 4, margin: 56, title: 50, yearFs: 19, monthFs: 16.5, pdf: [960, 540] },
-  "3:4": { w: 1200, h: 1600, cols: 3, margin: 48, title: 42, yearFs: 18, monthFs: 15, pdf: [595.28, 793.71] },
+  "16:9": { w: 1920, h: 1080, cols: 4, margin: 56, title: 50, yearFs: 19, monthFs: 16.5, pdf: [960, 540], arts: { year: [80, 60], month: [110, 80] }, side: 330 },
+  "3:4": { w: 1200, h: 1600, cols: 3, margin: 48, title: 42, yearFs: 18, monthFs: 15, pdf: [595.28, 793.71], arts: { year: [72, 56], month: [76] } },
 };
 const EXP_PIXELS = 2;
 const EXP_ZOOMS = [1.15, 1.05, 0.96, 0.88, 0.8, 0.73];   // text sizes tried until every task fits
 const EXP_LINES = 4;                                     // a longer task name ends with "…"
-const EXP_C = {
-  text: "#121212", dim: "#77777f", done: "#8b8b93", line: "#e4e4e7", card: "#fafafa",
-  accent: "#b38fd3", accentText: "#8a5bb8", band: "#faf7fd",
+const EXP_LOOKS = {
+  green: {
+    font: '"Inter"', title: '"Inter"', titleWeight: 700,
+    page: "#ffffff", text: "#121212", dim: "#77777f", done: "#8b8b93", line: "#e4e4e7", lineW: 1, card: "#fafafa", cardR: 18,
+    accentText: "#8a5bb8", band: "#faf7fd",
+  },
+  poster: {
+    poster: true, font: '"Be Vietnam Pro"', title: '"Fraunces"', titleWeight: 900,
+    page: "#fbf0ea", text: "#17110f", dim: "#66524a", done: "#66524a", line: "#17110f", lineW: 2, card: "#fffaf4", cardR: 6,
+    accentText: "#b32c0d", band: "#fdeeb9", rule: "#dcc6b9", tick: "#3fa535",
+  },
 };
+let expC = EXP_LOOKS.green;   // the style of the page being drawn
 
 let exp = { kind: "year", y: 0, m: 0, format: "pdf", ratio: "16:9" };
 let expSeq = 0;
 
 // ---------- Drawing helpers ----------
-const expFont = (weight, px) => `${weight} ${px}px "Inter", system-ui, -apple-system, "Segoe UI", sans-serif`;
+const expFont = (weight, px) => `${weight} ${px}px ${expC.font}, system-ui, -apple-system, "Segoe UI", sans-serif`;
 const expSum = (list) => list.reduce((a, b) => a + b, 0);
 
 // `part` (0–1) of colour a over colour b, both "#rrggbb"; the same tints as .tbox in style.css
@@ -30,7 +41,7 @@ function expMix(a, b, part) {
   return `rgb(${x.map((v, i) => Math.round(v * part + y[i] * (1 - part))).join(",")})`;
 }
 
-function expText(ctx, text, x, y, { weight = 400, px, color = EXP_C.text, align = "left" }) {
+function expText(ctx, text, x, y, { weight = 400, px, color = expC.text, align = "left" }) {
   ctx.font = expFont(weight, px);
   ctx.fillStyle = color;
   ctx.textAlign = align;
@@ -38,12 +49,20 @@ function expText(ctx, text, x, y, { weight = 400, px, color = EXP_C.text, align 
   ctx.textAlign = "left";
 }
 
-function expBox(ctx, x, y, w, h, r, fill, stroke) {
+// The page's title and the month names.
+const expTitleFont = (px) => `${expC.titleWeight} ${px}px ${expC.title}, ${expC.font}, system-ui, sans-serif`;
+const expTitleText = (text) => (expC.poster ? text.toUpperCase() : text);
+function expTitle(ctx, text, x, y, px) {
+  ctx.font = expTitleFont(px);
+  ctx.fillStyle = expC.text;
+  ctx.fillText(expTitleText(text), x, y);
+}
+
+function expBox(ctx, x, y, w, h, r, fill, stroke, lineW = 1) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
 }
 
 // Breaks a text into lines, in the font set on ctx; the first line starts `indent` further in.
@@ -84,9 +103,9 @@ function expTick(ctx, done, x, y, size, color) {
   ctx.scale(size / 24, size / 24);
   ctx.beginPath();
   ctx.roundRect(2.5, 2.5, 19, 19, 5);
-  ctx.fillStyle = done ? color : "#fff";
+  ctx.fillStyle = done ? expC.tick || color : "#fff";
   ctx.fill();
-  ctx.strokeStyle = color;
+  ctx.strokeStyle = expC.poster ? expC.line : color;
   ctx.lineWidth = 2;
   ctx.stroke();
   if (done) {
@@ -99,21 +118,28 @@ function expTick(ctx, done, x, y, size, color) {
 }
 
 // One task as a tinted box: tick box, start time, name (wrapped).
-function expTask(ctx, t, maxW, fs) {
-  const px = fs * 0.55, py = fs * 0.32, icon = fs * 1.05, lead = px + icon + fs * 0.4, lh = fs * 1.3;
+// row = true: a line of a list instead, with the category as a small square at its end (the Poster cards).
+function expTask(ctx, t, maxW, fs, row = false) {
+  const px = row ? 2 : fs * 0.55, py = fs * (row ? 0.4 : 0.32), dot = fs * 0.66, tail = row ? dot + fs * 0.5 + 2 : px, icon = fs * 1.05, lead = px + icon + fs * 0.4, lh = fs * 1.3;
   const time = t.start ? fmtClock(toMin(t.start)) : "";
   ctx.font = expFont(700, fs);
   const timeW = time ? ctx.measureText(time).width + fs * 0.35 : 0;
   ctx.font = expFont(500, fs);
-  const { lines, clipped } = expWrap(ctx, t.text, maxW - lead - px, timeW);
+  const { lines, clipped } = expWrap(ctx, t.text, maxW - lead - tail, timeW);
   const widths = lines.map((l, i) => ctx.measureText(l).width + (i ? 0 : timeW));
   const h = py * 2 + lines.length * lh;
   return {
-    w: lead + Math.max(...widths) + px, h, clipped,
+    w: lead + Math.max(...widths) + tail, h, clipped,
     draw(x, y, w) {
       const c = catById(t.cat).color;
-      expBox(ctx, x, y, w, h, fs * 0.5, expMix(c, "#ffffff", 0.14), expMix(c, "#ffffff", 0.28));
-      const color = t.done ? EXP_C.done : expMix(c, "#161616", 0.62);
+      if (row) {
+        ctx.fillStyle = expC.rule;
+        ctx.fillRect(x, y + h - 1, w, 1);
+        expBox(ctx, x + w - dot - 2, y + py + (lh - dot) / 2, dot, dot, dot * 0.25, c, expC.line, 1.5);
+      } else if (expC.poster) {
+        expBox(ctx, x, y, w, h, fs * 0.35, t.done ? expC.card : expMix(c, expC.card, 0.42), expC.line, 1.5);
+      } else expBox(ctx, x, y, w, h, fs * 0.5, expMix(c, "#ffffff", 0.14), expMix(c, "#ffffff", 0.28));
+      const color = t.done ? expC.done : expC.poster ? expC.text : expMix(c, "#161616", 0.62);
       expTick(ctx, t.done, x + px, y + py + (lh - icon) / 2, icon, color);
       lines.forEach((l, i) => {
         const base = y + py + i * lh + fs * 1.01, x0 = x + lead + (i ? 0 : timeW);
@@ -129,15 +155,15 @@ function expTask(ctx, t, maxW, fs) {
 
 // Tasks one under the other (flow = false) or side by side in rows (flow = true), within w × maxH.
 // Those that do not fit are counted in a last "+ x việc khác".
-function expTasks(ctx, tasks, w, maxH, fs, flow = false) {
-  const items = tasks.map((t) => expTask(ctx, t, w, fs));
-  const gap = fs * 0.35;
+function expTasks(ctx, tasks, w, maxH, fs, flow = false, row = false) {
+  const items = tasks.map((t) => expTask(ctx, t, w, fs, row));
+  const gap = row ? 0 : fs * 0.35;
   const more = (n) => {
     const label = `+ ${n} việc khác`;
     ctx.font = expFont(600, fs * 0.92);
     return {
       w: ctx.measureText(label).width + fs, h: fs * (flow ? 1.94 : 1.5),   // in a row: as high as a task
-      draw: (x, y) => expText(ctx, label, x + fs * 0.4, y + fs * (flow ? 1.3 : 1.08), { weight: 600, px: fs * 0.92, color: EXP_C.dim }),
+      draw: (x, y) => expText(ctx, label, x + fs * 0.4, y + fs * (flow ? 1.3 : 1.08), { weight: 600, px: fs * 0.92, color: expC.dim }),
     };
   };
   const place = (k) => {
@@ -172,19 +198,44 @@ function expShare(needs, total) {
   return needs.map((n) => pick(n, lo));
 }
 
+// ---------- Month pictures (Poster) ----------
+// The drawings of art.js as images, loaded once. The images are as wide as the drawings' ground, which a card cuts off.
+const EXP_ART = { reach: 1420, w: 3160, h: 182, main: 320 };
+let expArts = null;
+const loadArts = () => expArts ??= Promise.all(monthArt(EXP_ART.reach).map((svg) => new Promise((ok) => {
+  const img = new Image();
+  img.onload = () => ok(img);
+  img.onerror = () => ok(null);   // the page is still complete without it
+  const size = `xmlns="http://www.w3.org/2000/svg" width="${EXP_ART.w * 2}" height="${EXP_ART.h * 2}"`;
+  img.src = "data:image/svg+xml," + encodeURIComponent(
+    svg.replace(/^<svg viewBox="[^"]*"/, `<svg ${size} viewBox="${-EXP_ART.reach} 8 ${EXP_ART.w} ${EXP_ART.h}"`));
+}))).then((list) => (loadArts.done = list));
+
+// Month m's picture, standing on the bottom of the given box.
+function expPicture(ctx, m, x, y, w, h) {
+  const img = loadArts.done?.[m], k = Math.min(h / EXP_ART.h, w / EXP_ART.main);
+  if (!img) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.drawImage(img, x + w / 2 - EXP_ART.w * k / 2, y + h - EXP_ART.h * k, EXP_ART.w * k, EXP_ART.h * k);
+  ctx.restore();
+}
+
 // ---------- The page ----------
 // Title, the "Cả năm" / "Cả tháng" tasks and the legend; returns the room left between them.
 // `out` collects what is drawn and how many tasks were left out (cut) or shortened (clipped).
 function expFrame(ctx, size, z, out, { title, kind, stripLabel, strip, tasks }) {
-  const { w, h, margin } = size, inner = w - margin * 2, small = 15;
+  const { w, h, margin } = size, inner = w - margin * 2;
 
   out.draw.push(() => {
     const base = margin + size.title * 0.78;
-    expText(ctx, title, margin, base, { weight: 700, px: size.title });
-    const tw = ctx.measureText(title).width;
-    expText(ctx, kind, margin + tw + 18, base, { weight: 500, px: size.title * 0.48, color: EXP_C.accentText });
+    expTitle(ctx, title, margin, base, size.title);
+    const tw = ctx.measureText(expTitleText(title)).width;
+    expText(ctx, kind, margin + tw + 18, base, { weight: 500, px: size.title * 0.48, color: expC.accentText });
     const done = tasks.filter((t) => t.done).length;
-    if (tasks.length) expText(ctx, `${done}/${tasks.length} việc hoàn thành`, w - margin, base, { weight: 500, px: 19, color: EXP_C.dim, align: "right" });
+    if (tasks.length) expText(ctx, `${done}/${tasks.length} việc hoàn thành`, w - margin, base, { weight: 500, px: 19, color: expC.dim, align: "right" });
   });
   let top = margin + size.title + 20;
 
@@ -194,13 +245,17 @@ function expFrame(ctx, size, z, out, { title, kind, stripLabel, strip, tasks }) 
     out.add(block);
     const y = top;
     out.draw.push(() => {
-      expText(ctx, stripLabel, margin, y + fs * 1.33, { weight: 700, px: fs, color: EXP_C.accentText });
+      expText(ctx, stripLabel, margin, y + fs * 1.33, { weight: 700, px: fs, color: expC.accentText });
       block.draw(margin + labelW, y);
     });
     top += block.h + 20;
   }
+  return { x: margin, y: top, w: inner, h: expLegend(ctx, size, out, tasks) - 18 - top };
+}
 
-  // legend: the categories on this page
+// The last lines of the page: its categories and the date. Returns where they start.
+function expLegend(ctx, size, out, tasks) {
+  const { w, h, margin } = size, inner = w - margin * 2, small = 15;
   const date = `Xuất ngày ${today.getDate()}/${today.getMonth() + 1}/${today.getFullYear()}`;
   ctx.font = expFont(500, small);
   const room = inner - ctx.measureText(date).width - 32;
@@ -217,46 +272,85 @@ function expFrame(ctx, size, z, out, { title, kind, stripLabel, strip, tasks }) 
   out.draw.push(() => {
     for (const it of spots) {
       const lx = margin + it.x, ly = legendTop + it.row * rowH;
-      expBox(ctx, lx + 1, ly + 5, 14, 14, 4, it.c.color);
-      expText(ctx, it.c.name, lx + 22, ly + 17, { weight: 500, px: small, color: EXP_C.dim });
+      expBox(ctx, lx + 1, ly + 5, 14, 14, 4, it.c.color, expC.poster && expC.line, 1.5);
+      expText(ctx, it.c.name, lx + 22, ly + 17, { weight: 500, px: small, color: expC.dim });
     }
-    expText(ctx, date, w - margin, legendTop + 17, { weight: 500, px: small, color: EXP_C.dim, align: "right" });
+    expText(ctx, date, w - margin, legendTop + 17, { weight: 500, px: small, color: expC.dim, align: "right" });
   });
-  return { x: margin, y: top, w: inner, h: legendTop - 18 - top };
+  return legendTop;
+}
+
+// Poster, 16:9: the month as a card at the left of its calendar, as on the Home page: name, "Cả tháng" tasks,
+// picture. Returns the room left for the calendar.
+function expSide(ctx, size, z, art, out, { y, m, strip, tasks }) {
+  const { margin, side } = size, pad = 18, fs = size.yearFs * z, tw = side - pad * 2;
+  const h = expLegend(ctx, size, out, tasks) - 18 - margin, head = 104, label = strip.length ? fs * 1.9 : 0;
+  const block = expTasks(ctx, strip, tw, h - head - label - pad - art, fs, false, true);
+  out.add(block);
+  out.draw.push(() => {
+    const x = margin + pad, top = margin;
+    expBox(ctx, margin, top, side, h, expC.cardR, expC.card);
+    let px = 50;
+    do ctx.font = expTitleFont(px); while (ctx.measureText(expTitleText(MONTHS[m])).width > tw && --px > 20);
+    expTitle(ctx, MONTHS[m], x, top + 58, px);
+    const done = tasks.filter((t) => t.done).length;
+    expText(ctx, `${y}${tasks.length ? ` · ${done}/${tasks.length} việc hoàn thành` : " · Kế hoạch tháng"}`, x, top + 86, { weight: 500, px: 18, color: expC.dim });
+    if (strip.length) {
+      expText(ctx, "Cả tháng", x, top + head + fs * 1.1, { weight: 700, px: fs, color: expC.accentText });
+      ctx.fillStyle = expC.line;
+      ctx.fillRect(x, top + head + label - 1.5, tw, 1.5);
+      block.draw(x, top + head + label);
+    }
+    if (art) expPicture(ctx, m, margin, top + h - art, side, art);
+    expBox(ctx, margin, top, side, h, expC.cardR, null, expC.line, expC.lineW);
+  });
+  return { x: margin + side + 24, y: margin, w: size.w - margin * 2 - side - 24, h };
 }
 
 const expVisible = (key) => (state.tasks[key] || []).filter(isVisible);
 
 // Year: the "Cả năm" tasks, then 12 month cards with their "Cả tháng" tasks (as in the Year view).
-function expYear(ctx, size, z, out, y) {
+// art: the height kept free for each card's picture (Poster). The picture grows into the room the tasks leave; with
+// art = 0 only the cards with room for one have it.
+function expYear(ctx, size, z, art, out, y) {
   const goals = expVisible(yearKey(y)).sort(byCardOrder);
   const months = MONTHS.map((_, m) => expVisible(keyOf(y, m)).filter((t) => levelOf(t) === "month").sort(byCardOrder));
   const box = expFrame(ctx, size, z, out, {
     title: String(y), kind: "Kế hoạch năm", stripLabel: "Cả năm", strip: goals, tasks: [...goals, ...months.flat()],
   });
 
-  const { cols } = size, rows = 12 / cols, gap = 16, pad = 16, fs = size.yearFs * z, head = 44;
+  const { cols } = size, rows = 12 / cols, gap = 16, pad = 16, fs = size.yearFs * z, head = expC.poster ? 38 : 44;
   const cw = (box.w - gap * (cols - 1)) / cols, tw = cw - pad * 2;
   const rowOf = (r) => months.slice(r * cols, (r + 1) * cols);
+  const blockOf = (list, maxH) => expTasks(ctx, list, tw, maxH, fs, false, expC.poster);
   const needs = Array.from({ length: rows }, (_, r) =>
-    head + pad * 2 + Math.max(...rowOf(r).map((list) => expTasks(ctx, list, tw, Infinity, fs).h)));
+    head + pad * 2 + art + Math.max(...rowOf(r).map((list) => blockOf(list, Infinity).h)));
   const heights = expShare(needs, box.h - gap * (rows - 1));
 
   let cy = box.y;
   heights.forEach((ch, r) => {
     const y0 = cy;
     rowOf(r).forEach((list, i) => {
-      const block = expTasks(ctx, list, tw, ch - head - pad * 2, fs);
+      const block = blockOf(list, ch - head - pad * 2 - art);
       out.add(block);
       const x0 = box.x + i * (cw + gap);
       out.draw.push(() => {
-        expBox(ctx, x0, y0, cw, ch, 18, EXP_C.card, EXP_C.line);
-        expText(ctx, MONTHS[r * cols + i], x0 + pad + 2, y0 + pad + 22, { weight: 700, px: 23 });
+        expBox(ctx, x0, y0, cw, ch, expC.cardR, expC.card, !expC.poster && expC.line, expC.lineW);
+        expTitle(ctx, MONTHS[r * cols + i], x0 + pad + 2, y0 + pad + 22, 23);
         if (list.length) {
           expText(ctx, `${list.filter((t) => t.done).length}/${list.length}`, x0 + cw - pad - 2, y0 + pad + 21,
-            { weight: 600, px: 16, color: EXP_C.dim, align: "right" });
+            { weight: 600, px: 16, color: expC.dim, align: "right" });
+        }
+        if (expC.poster && list.length) {
+          ctx.fillStyle = expC.line;
+          ctx.fillRect(x0 + pad, y0 + pad + head - 1.5, tw, 1.5);
         }
         block.draw(x0 + pad, y0 + pad + head);
+        if (expC.poster) {
+          const room = Math.max(art, Math.min(size.arts.year[0], ch - head - pad * 2 - block.h));
+          if (room >= 45) expPicture(ctx, r * cols + i, x0, y0 + ch - room, cw, room);
+          expBox(ctx, x0, y0, cw, ch, expC.cardR, null, expC.line, expC.lineW);
+        }
       });
     });
     cy += ch + gap;
@@ -264,7 +358,8 @@ function expYear(ctx, size, z, out, y) {
 }
 
 // Month: the "Cả tháng" tasks, then the calendar; the "Cả tuần" tasks run across the top of their week.
-function expMonth(ctx, size, z, out, y, m) {
+// art: the height of the month's picture (Poster): in the card beside the calendar (16:9) or under the calendar (3:4).
+function expMonth(ctx, size, z, art, out, y, m) {
   const goals = expVisible(keyOf(y, m)).filter((t) => levelOf(t) === "month").sort(byCardOrder);
   const weeks = Array.from({ length: weeksIn(y, m) }, (_, r) => {
     const sunday = monthWeekStart(y, m, r + 1);
@@ -281,19 +376,26 @@ function expMonth(ctx, size, z, out, y, m) {
     };
   });
   const own = weeks.flatMap((w) => [...w.band, ...w.days.filter((d) => !d.out).flatMap((d) => d.tasks)]);
-  const box = expFrame(ctx, size, z, out, {
-    title: `${MONTHS[m]} ${y}`, kind: "Kế hoạch tháng", stripLabel: "Cả tháng", strip: goals, tasks: [...goals, ...own],
+  const tasks = [...goals, ...own], beside = expC.poster && size.side;
+  const box = beside ? expSide(ctx, size, z, art, out, { y, m, strip: goals, tasks }) : expFrame(ctx, size, z, out, {
+    title: `${MONTHS[m]} ${y}`, kind: "Kế hoạch tháng", stripLabel: "Cả tháng", strip: goals, tasks,
   });
+  const foot = beside ? 0 : art;
 
   const fs = size.monthFs * z, cw = box.w / 7, pad = 7, head = 30, wd = 28, labelW = fs * 4.8;
   const bandOf = (w, maxH) => expTasks(ctx, w.band, box.w - labelW - pad * 3, maxH, fs, true);
   const bandH = (b) => (b.h ? b.h + pad * 2 : 0);
   const cellOf = (d, maxH) => expTasks(ctx, d.tasks, cw - pad * 2, maxH, fs);
   const needs = weeks.map((w) => bandH(bandOf(w, Infinity)) + head + pad * 2 + Math.max(...w.days.map((d) => cellOf(d, Infinity).h)));
-  const heights = expShare(needs, box.h - wd);
+  const heights = expShare(needs, box.h - wd - foot);
 
   out.draw.push(() => WEEKDAYS.forEach((name, i) =>
-    expText(ctx, name.toLowerCase(), box.x + i * cw + pad + 2, box.y + 16, { weight: 500, px: 16, color: EXP_C.dim })));
+    expText(ctx, name.toLowerCase(), box.x + i * cw + pad + 2, box.y + 16, { weight: 500, px: 16, color: expC.dim })));
+
+  if (expC.poster) out.draw.push(() => {
+    expBox(ctx, box.x, box.y + wd, box.w, box.h - wd, 0, expC.card);
+    if (foot) expPicture(ctx, m, box.x, box.y + box.h - foot, box.w, foot);
+  });
 
   let ry = box.y + wd;
   weeks.forEach((w, r) => {
@@ -303,9 +405,9 @@ function expMonth(ctx, size, z, out, y, m) {
     out.add(band);
     if (bh) {
       out.draw.push(() => {
-        ctx.fillStyle = EXP_C.band;
+        ctx.fillStyle = expC.band;
         ctx.fillRect(box.x, y0, box.w, bh);
-        expText(ctx, "Cả tuần", box.x + pad + 2, y0 + pad + fs * 1.33, { weight: 700, px: fs, color: EXP_C.accentText });
+        expText(ctx, "Cả tuần", box.x + pad + 2, y0 + pad + fs * 1.33, { weight: 700, px: fs, color: expC.accentText });
         band.draw(box.x + pad + labelW, y0 + pad);
       });
     }
@@ -323,7 +425,7 @@ function expMonth(ctx, size, z, out, y, m) {
       });
     });
     out.draw.push(() => {   // grid lines of the row: the columns start under the band
-      ctx.strokeStyle = EXP_C.line;
+      ctx.strokeStyle = expC.line;
       ctx.lineWidth = 1;
       ctx.strokeRect(box.x, y0, box.w, rh);
       ctx.beginPath();
@@ -332,35 +434,52 @@ function expMonth(ctx, size, z, out, y, m) {
     });
     ry += rh;
   });
+  if (expC.poster) out.draw.push(() => expBox(ctx, box.x, box.y + wd, box.w, box.h - wd, 0, null, expC.line, expC.lineW));
+}
+
+// The text sizes and picture heights to try, best first. A smaller picture comes before very small text, and a
+// page without pictures comes last.
+function expTries(kind, size) {
+  const plain = EXP_ZOOMS.map((z) => ({ z, art: 0 }));
+  if (!expC.poster) return plain;
+  const arts = size.arts[kind], big = EXP_ZOOMS.filter((z) => z >= 0.88), small = EXP_ZOOMS.filter((z) => z < 0.88);
+  return [...arts.flatMap((art) => big.map((z) => ({ z, art }))), ...small.map((z) => ({ z, art: arts.at(-1) })), ...plain];
 }
 
 // Draws the plan on the canvas, with the largest text at which every task fits, with its whole name if possible.
 // Returns how many tasks were left out or shortened when even the smallest is too large.
 function drawExport(canvas, { kind, y, m, ratio }, pixels) {
   const size = EXP_SIZES[ratio];
+  expC = EXP_LOOKS[look];
   canvas.width = size.w * pixels;
   canvas.height = size.h * pixels;
   const ctx = canvas.getContext("2d");
   ctx.scale(pixels, pixels);
   let out;
-  for (const z of EXP_ZOOMS) {
-    const next = { draw: [], cut: 0, clipped: 0, add(b) { this.cut += b.cut; this.clipped += b.clipped; } };
-    if (kind === "year") expYear(ctx, size, z, next, y); else expMonth(ctx, size, z, next, y, m);
-    if (!out || out.cut || !(next.cut || next.clipped)) out = next;
+  for (const { z, art } of expTries(kind, size)) {
+    const next = { art, draw: [], cut: 0, clipped: 0, add(b) { this.cut += b.cut; this.clipped += b.clipped; } };
+    if (kind === "year") expYear(ctx, size, z, art, next, y); else expMonth(ctx, size, z, art, next, y, m);
+    // a smaller picture has to make room for more tasks
+    if (!out || (next.art === out.art ? out.cut : next.cut < out.cut) || !(next.cut || next.clipped)) out = next;
     if (!next.cut && !next.clipped) break;
   }
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = expC.page;
   ctx.fillRect(0, 0, size.w, size.h);
   out.draw.forEach((f) => f());
   return out;
 }
 
-// Inter comes in parts (the Vietnamese letters are one of them) that a canvas does not load by itself.
+// The fonts come in parts (the Vietnamese letters are one of them) that a canvas does not load by itself.
 async function loadExportFont() {
+  const { font, title, titleWeight, poster } = EXP_LOOKS[look];
   const text = Object.values(state.tasks).flat().map((t) => t.text).concat(state.cats.map((c) => c.name),
     "Kế hoạch năm tháng tuần Cả việc hoàn thành khác Xuất ngày 0123456789").join("");
   const chars = [...new Set(text)].join("");
-  const load = Promise.all([500, 600, 700].map((w) => document.fonts.load(`${w} 20px Inter`, chars)));
+  const load = Promise.all([
+    ...[500, 600, 700].map((w) => document.fonts.load(`${w} 20px ${font}`, chars)),
+    document.fonts.load(`${titleWeight} 20px ${title}`),
+    poster && loadArts(),
+  ]);
   // offline or slow: draw with the system font
   await Promise.race([load.catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
 }
@@ -427,7 +546,7 @@ async function saveHtml(o) {
   try {
     const x = await api("/exports", {
       method: "POST",
-      body: { kind: o.kind, ratio: o.ratio, year: o.y, month: o.kind === "month" ? o.m + 1 : null, today: localISO(new Date()) },
+      body: { kind: o.kind, ratio: o.ratio, year: o.y, month: o.kind === "month" ? o.m + 1 : null, today: localISO(new Date()), look },
     });
     if (tab) tab.location = htmlUrl(x);
     toast("Đã lưu file HTML");

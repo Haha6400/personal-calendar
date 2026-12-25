@@ -445,8 +445,8 @@ function renderSchedule() {
 }
 
 // ---------- Year view (the home page) ----------
-// 12 months with their "Cả tháng" tasks, drawn as the current look has it: a menu grouped by quarter
-// (Xanh) or a wall of pictures (Poster). A click on a month opens its Month view.
+// 12 months with their "Cả tháng" tasks, drawn as the current look has it: a grid of cards
+// (Xanh), with a picture at the foot of each card (Poster). A click on a month opens its Month view.
 function monthData(year, m) {
   const current = year === today.getFullYear() && m === today.getMonth();
   const list = (state.tasks[keyOf(year, m)] || []).filter((t) => levelOf(t) === "month" && isVisible(t));
@@ -473,31 +473,24 @@ const inner = (fn) => (e) => { e.stopPropagation(); fn(); };   // a click inside
 const monthAdd = (cls, year, m) => el("button", { class: cls, onclick: inner(() => openCreate({ y: year, m })) }, "+ Thêm mới");
 const monthMore = (cls, year, m, d) => d.more ? el("button", { class: cls, onclick: inner(() => openList("month", new Date(year, m, 1))) }, `${d.more} công việc khác`) : null;
 
-function menuMonth(year, m) {
-  const d = monthData(year, m);
-  return monthSection("menu-row", year, m, d,
-    el("div", {},
-      el("span", { class: "menu-name" }, MONTHS[m]),
-      d.current ? el("span", { class: "tag fill" }, "Tháng này") : null,
-      d.late ? el("span", { class: "tag" }, `${d.late} trễ hạn`) : null),
-    el("span", { class: "menu-count", title: "Đã xong / tổng số" }, d.total ? `${d.done}/${d.total}` : ""),
-    el("div", { class: "menu-items" },
-      el("ul", {}, d.tasks.map((t) => el("li", {
-        class: "menu-task" + (t.done ? " done" : ""), style: `--c:${catById(t.cat).color}`, title: `${t.text} · ${statusOf(t).label}`,
-        onclick: inner(() => openDetail(t)),
-      }, statusIcon(t), el("div", {}, el("b", {}, t.text), el("small", {}, [catById(t.cat).name, t.location].filter(Boolean).join(", ")))))),
-      d.noMatch ? el("div", { class: "menu-none" }, "Không có việc khớp") : null,
-      monthMore("menu-more", year, m, d),
-      monthAdd("menu-add", year, m)),
-  );
+// Xanh: the same card as a year in Schedule.
+function cardMonth(year, m) {
+  const current = year === today.getFullYear() && m === today.getMonth();
+  return taskCard({
+    name: MONTHS[m], title: `Xem ${MONTHS[m]}`, current,
+    list: (state.tasks[keyOf(year, m)] || []).filter((t) => levelOf(t) === "month" && isVisible(t)),
+    onOpen: () => setView("month", current ? today : new Date(year, m, 1)),
+    onMore: () => openList("month", new Date(year, m, 1)),
+    onAdd: () => openCreate({ y: year, m }),
+  });
 }
 
+// Poster: a card with the name, the tasks and a picture at its foot.
 function posterMonth(year, m) {
   const d = monthData(year, m);
   const art = el("div", { class: "art" });
   art.innerHTML = MONTH_ART[m];   // fixed markup of art.js, no user data
   return monthSection("poster", year, m, d,
-    art,
     el("h3", {}, MONTHS[m]),
     el("p", {},
       d.current ? el("span", { class: "tag" }, "Tháng này") : null,
@@ -509,23 +502,23 @@ function posterMonth(year, m) {
     }, statusIcon(t), el("span", {}, t.text), el("i", { role: "img", "aria-label": catById(t.cat).name })))),
     d.noMatch ? el("div", { class: "none" }, "Không có việc khớp") : null,
     el("div", { class: "foot" }, monthAdd("", year, m), monthMore("", year, m, d)),
+    art,
   );
 }
 
-// Opens at the current month (its quarter in the menu); a redraw of the same page keeps its scroll position.
+// Opens at the current month; a redraw of the same page keeps its scroll position.
 let homeShown = null;   // what the last drawn page was, once the tasks are loaded
 function renderYear() {
   const year = cursor.getFullYear(), key = user && state.cats.length ? `${look}-${year}` : null;
   const old = document.querySelector(".home");
   const keep = old && key && homeShown === key ? old.scrollTop : null;
   homeShown = key;
-  const home = look === "poster"
-    ? el("div", { class: "home wall" }, MONTHS.map((_, m) => posterMonth(year, m)))
-    : el("div", { class: "home menu" }, [0, 1, 2, 3].map((q) =>
-      el("div", {}, el("h3", {}, `Quý ${q + 1}`), [0, 1, 2].map((i) => menuMonth(year, q * 3 + i)))));
+  const poster = look === "poster";
+  const home = el("div", { class: "home " + (poster ? "wall" : "year-grid") },
+    MONTHS.map((_, m) => (poster ? posterMonth : cardMonth)(year, m)));
   queueMicrotask(() => {   // once it is on the page
-    const now = home.querySelector(".current"), target = look === "poster" ? now : now?.parentElement;
-    home.scrollTop = keep ?? (target ? target.offsetTop - 20 : 0);
+    const now = home.querySelector(".current");
+    home.scrollTop = keep ?? (now ? now.offsetTop - 20 : 0);
   });
   return home;
 }

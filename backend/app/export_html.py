@@ -2,12 +2,17 @@
 
 The page is written here, from the user's tasks, and saved in html_exports. Everything the user typed is
 escaped. A click on a tick box sends the change to PATCH /api/exports/{id}, which rewrites that box in the
-saved page (set_tick); the line through a finished task is plain CSS on the ticked box."""
+saved page (set_tick); the line through a finished task is plain CSS on the ticked box.
+
+A page keeps the look it was made in: "green" (the plain page) or "poster", which adds its own styles and the
+month pictures. Those are drawn by frontend/art.js, copied into the page so that a downloaded file has them too."""
 
 import uuid
 from collections.abc import Iterable
 from datetime import date, time, timedelta
+from functools import cache
 from html import escape
+from pathlib import Path
 
 from .assistant_tools import level_of, month_week_start, period_of
 from .models import Category, Task
@@ -16,6 +21,7 @@ MONTHS = ("January", "February", "March", "April", "May", "June",
           "July", "August", "September", "October", "November", "December")
 WEEKDAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 NO_CATEGORY = "#9aa0a6"
+ART_JS = Path(__file__).resolve().parents[2] / "frontend" / "art.js"
 
 
 def _box(task_id: uuid.UUID, done: bool) -> str:
@@ -42,6 +48,18 @@ def _clock(t: time) -> str:
     return f"{t.hour % 12 or 12}{minutes}{'am' if t.hour < 12 else 'pm'}"
 
 
+def _art(month: int) -> str:
+    """The place of a month's picture, filled by the page's script."""
+    return f'<div class="art" data-month="{month - 1}" aria-hidden="true"></div>'
+
+
+@cache
+def _art_script() -> str:
+    return (ART_JS.read_text(encoding="utf-8")
+            + '\nconst pictures = monthArt(1420);   // ground long enough for the widest page'
+            + '\nfor (const a of document.querySelectorAll(".art")) a.innerHTML = pictures[a.dataset.month];\n')
+
+
 def _by_card(t: Task):
     return t.done, t.created_at
 
@@ -60,13 +78,14 @@ def _tasks(tasks: Iterable[Task], colors: dict[uuid.UUID, str]) -> str:
     return "".join(out)
 
 
-def _year(year: int, tasks: list[Task], colors) -> tuple[str, str, list[Task]]:
+def _year(year: int, tasks: list[Task], colors, poster: bool) -> tuple[str, str, list[Task]]:
     goals = sorted((t for t in tasks if level_of(t) == "year" and t.year == year), key=_by_card)
     shown, cards = list(goals), []
     for m, name in enumerate(MONTHS, 1):
         own = sorted((t for t in tasks if level_of(t) == "month" and (t.year, t.month) == (year, m)), key=_by_card)
         shown += own
-        cards.append(f'<section class="card"><h2>{name}<span class="count"></span></h2>{_tasks(own, colors)}</section>')
+        cards.append(f'<section class="card"><h2>{name}<span class="count"></span></h2>{_tasks(own, colors)}'
+                     f'{_art(m) if poster else ""}</section>')
     return _tasks(goals, colors), f'<div class="cards">{"".join(cards)}</div>', shown
 
 
@@ -94,14 +113,15 @@ def _month(year: int, month: int, tasks: list[Task], colors) -> tuple[str, str, 
 
 
 def render(export_id: uuid.UUID, kind: str, ratio: str, year: int, month: int | None, today: date,
-           tasks: list[Task], categories: list[Category]) -> str:
+           tasks: list[Task], categories: list[Category], look: str = "green") -> str:
     """`tasks`: the user's tasks of the period; those of hidden categories are left out here."""
     colors = {c.id: c.color for c in categories}
     hidden = {c.id for c in categories if not c.visible}
     tasks = [t for t in tasks if t.category_id not in hidden]
+    poster = look == "poster"
     if kind == "year":
         title, subtitle, strip_label = str(year), "Kế hoạch năm", "Cả năm"
-        strip, body, shown = _year(year, tasks, colors)
+        strip, body, shown = _year(year, tasks, colors, poster)
     else:
         title, subtitle, strip_label = f"{MONTHS[month - 1]} {year}", "Kế hoạch tháng", "Cả tháng"
         strip, body, shown = _month(year, month, tasks, colors)
@@ -109,6 +129,12 @@ def render(export_id: uuid.UUID, kind: str, ratio: str, year: int, month: int | 
     legend = "".join(f'<span><i style="background:{escape(c.color)}"></i>{escape(c.name)}</span>'
                      for c in categories if c.id in used)
     goals = f'<div class="goals"><b>{strip_label}</b><div class="flow">{strip}</div></div>' if strip else ""
+    header = (f'<header><h1>{title}</h1><span class="kind">{subtitle}</span>'
+              '<span class="total" id="total"></span></header>')
+    content = f"{header}\n{goals}\n{body}"
+    if poster and month:   # the month's own card (name, tasks, picture) beside its calendar
+        content = f'<div class="plan"><section class="side">{header}\n{goals}\n{_art(month)}</section>\n{body}</div>'
+    font, style, script = (POSTER_FONTS, STYLE + POSTER_STYLE, _art_script() + SCRIPT) if poster else (FONTS, STYLE, SCRIPT)
     shape = "wide" if ratio == "16:9" else "tall"
     paper = "13.333in 7.5in" if ratio == "16:9" else "8.27in 11.03in"
     return f"""<!DOCTYPE html>
@@ -117,22 +143,23 @@ def render(export_id: uuid.UUID, kind: str, ratio: str, year: int, month: int | 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · {subtitle}</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>@page {{ size: {paper}; margin: 0; }}{STYLE}</style>
+<link href="https://fonts.googleapis.com/css2?{font}&display=swap" rel="stylesheet">
+<style>@page {{ size: {paper}; margin: 0; }}{style}</style>
 </head>
 <body>
 <p class="msg" id="msg" role="status" hidden></p>
 <main class="page {shape}">
-<header><h1>{title}</h1><span class="kind">{subtitle}</span><span class="total" id="total"></span></header>
-{goals}
-{body}
+{content}
 <footer>{legend}<span class="date">Xuất ngày {today.day}/{today.month}/{today.year}</span></footer>
 </main>
-<script>{SCRIPT}</script>
+<script>{script}</script>
 </body>
 </html>
 """
 
+
+FONTS = "family=Inter:wght@400;500;600;700"
+POSTER_FONTS = "family=Be+Vietnam+Pro:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600..900"
 
 STYLE = """
 * { box-sizing: border-box; }
@@ -194,6 +221,64 @@ footer i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; 
   .page { max-width: none !important; border-radius: 0; box-shadow: none; }
   .msg { display: none; }
 }
+"""
+
+# On top of STYLE. The colours and cards are those of frontend/themes/poster.css.
+POSTER_STYLE = """
+body { background: #f0dacd; color: #17110f; font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif; }
+.page { background: #fbf0ea; }
+h1, h2 { font-family: "Fraunces", "Times New Roman", serif; font-weight: 900; text-transform: uppercase; }
+h1 { font-size: 44px; }
+.kind, .goals > b, .band > b { color: #b32c0d; }
+.total, .count, .wd span, footer { color: #66524a; }
+.t { border: 1.5px solid #17110f; border-radius: 6px; background: color-mix(in srgb, var(--c) 42%, #fffaf4); color: #17110f; }
+.t:hover { background: color-mix(in srgb, var(--c) 62%, #fffaf4); }
+.t:has(input:checked) { background: #fffaf4; color: #66524a; }
+.t input { border-color: #17110f; }
+.t input:checked { background-color: #3fa535; border-color: #17110f; }
+.t input:focus-visible { outline-color: #2b62e3; }
+.card, .side { border: 2px solid #17110f; border-radius: 6px; background: #fffaf4; overflow: hidden; }
+.card { gap: 0; padding-bottom: 0; }
+.card h2 { margin: 0; padding: 0 2px 7px; font-size: 21px; }
+.count { font-family: "Be Vietnam Pro", system-ui, sans-serif; }
+.card h2:has(+ .t) { border-bottom: 1.5px solid #17110f; }
+.card .t, .wide .side .t { padding: 6px 2px; border: 0; border-bottom: 1px solid #dcc6b9; border-radius: 0; background: none; }
+.card .t > span, .wide .side .t > span { flex: 1; }
+.card .t:hover .n, .side .t:hover .n { text-decoration: underline; text-underline-offset: 3px; }
+.card .t:hover input:checked + span .n, .side .t:hover input:checked + span .n { text-decoration: line-through; }
+.card .t::after, .wide .side .t::after { content: ""; flex: none; width: 12px; height: 12px; margin-top: 3px; border: 1.5px solid #17110f; border-radius: 3px; background: var(--c); }
+.art { flex: none; height: 72px; margin-top: auto; padding-top: 8px; }
+.card .art { margin-inline: -14px; }
+.art svg { display: block; width: 100%; height: 100%; }
+.plan { flex: 1; display: flex; gap: 20px; min-width: 0; }
+.wide .side { flex: 0 0 270px; display: flex; flex-direction: column; }
+.wide .side > :not(.art) { margin-inline: 16px; }
+.wide .side header { display: block; margin-block: 16px 14px; }
+.wide .side h1 { font-size: 34px; }
+.wide .side .kind { display: block; margin-top: 4px; font-size: 16px; }
+.wide .side .goals { display: block; }
+.wide .side .goals > b { display: block; padding: 0 2px 6px; border-bottom: 1.5px solid #17110f; }
+.wide .side .flow { display: block; }
+.wide .side .art { height: 96px; }
+.tall .plan { flex-direction: column; gap: 16px; }
+.tall .side { display: contents; }
+.tall .plan .art { order: 1; height: 72px; margin-top: -16px; border: 2px solid #17110f; border-top: 0; background: #fffaf4; overflow: hidden; }
+.scroll { flex: 1; }
+.week { border: 2px solid #17110f; border-bottom: 0; background: #fffaf4; }
+.week + .week { border-top-width: 1px; }
+.week:last-child { border-bottom: 2px solid #17110f; }
+.band { background: #fdeeb9; }
+.day + .day { border-left-color: #17110f; }
+footer i { width: 13px; height: 13px; border: 1.5px solid #17110f; vertical-align: -2px; }
+.msg { background: #17110f; }
+.msg.bad { background: #b32c0d; }
+.msg a { color: #f5c22b; }
+@media (max-width: 1100px) {
+  .wide .plan { flex-direction: column; }
+  .wide .side { flex: none; }
+}
+@media (max-width: 760px) { h1 { font-size: 34px; } }
+@media print { body { background: #fbf0ea; } }
 """
 
 # On the saved page a tick goes to the server. A downloaded copy has no login, so it keeps its ticks in the browser.

@@ -39,7 +39,7 @@ def create_export(body: ExportIn, user: User = Depends(current_user), db: Sessio
     export = HtmlExport(
         id=export_id, user_id=user.id, kind=body.kind, ratio=body.ratio, year=body.year, month=body.month,
         html=render(export_id, body.kind, body.ratio, body.year, body.month, body.today,
-                    list(db.scalars(query)), list(categories)),
+                    list(db.scalars(query)), list(categories), body.look),
     )
     db.add(export)
     db.commit()
