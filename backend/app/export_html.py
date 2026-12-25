@@ -56,8 +56,7 @@ def _art(month: int) -> str:
 @cache
 def _art_script() -> str:
     return (ART_JS.read_text(encoding="utf-8")
-            + '\nconst pictures = monthArt(1420);   // ground long enough for the widest page'
-            + '\nfor (const a of document.querySelectorAll(".art")) a.innerHTML = pictures[a.dataset.month];\n')
+            + '\nfor (const a of document.querySelectorAll(".art")) a.innerHTML = MONTH_ART[a.dataset.month];\n')
 
 
 def _by_card(t: Task):

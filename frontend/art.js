@@ -1,9 +1,9 @@
 // ===== Drawings of the Poster mode (used by app.js) =====
 
 // Twelve month pictures, January first: flat colour with an ink outline, without a background: they stand at the bottom of a card, and their ground runs past its sides. Fixed markup, no user data.
-// reach: how far the ground runs past both sides of the 320-wide drawing.
-const monthArt = (reach) => {
-  const L = -reach, E = 320 + reach;
+// A drawing is 320 wide and stands in the left corner; its ground runs on to the right, far enough for the widest page.
+const MONTH_ART = (() => {
+  const L = -60, E = 2900;   // where the ground starts and ends
   const R = "#ee4b23", G = "#3fa535", Y = "#f5c22b", B = "#2b62e3", S = "#8fd0f7", W = "#fffaf4", K = "#17110f", T = "#c25a41";
   const p = (d, f = "none", x = "") => `<path d="${d}" fill="${f}" ${x}/>`;
   const c = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
@@ -45,9 +45,8 @@ const monthArt = (reach) => {
   ];
   // print grain, on the drawing only (the card around it stays clean)
   const grain = (id) => `<filter id="${id}" x="-2%" y="-4%" width="104%" height="108%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .1 0 0 0 0 .06 0 0 0 0 .04 2 0 0 0 -.98"/><feComposite operator="in" in2="SourceAlpha"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode/></feMerge></filter>`;
-  return scenes.map((s, i) => `<svg viewBox="0 8 320 182" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${grain("grain" + i)}<g filter="url(#grain${i})"><g fill="none" stroke="${K}" stroke-width="2.5" stroke-linejoin="round">${s}</g></g></svg>`);
-};
-const MONTH_ART = monthArt(700);   // for the cards of the Home page
+  return scenes.map((s, i) => `<svg viewBox="0 8 320 182" preserveAspectRatio="xMinYMax meet" aria-hidden="true">${grain("grain" + i)}<g filter="url(#grain${i})"><g fill="none" stroke="${K}" stroke-width="2.5" stroke-linejoin="round">${s}</g></g></svg>`);
+})();
 
 // Status icons in the same outlined style (the Xanh mode uses STATUS_SVG of app.js)
 const POSTER_STATUS_SVG = (() => {

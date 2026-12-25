@@ -200,18 +200,18 @@ function expShare(needs, total) {
 
 // ---------- Month pictures (Poster) ----------
 // The drawings of art.js as images, loaded once. The images are as wide as the drawings' ground, which a card cuts off.
-const EXP_ART = { reach: 1420, w: 3160, h: 182, main: 320 };
+const EXP_ART = { x: -60, w: 2960, h: 182, main: 320 };
 let expArts = null;
-const loadArts = () => expArts ??= Promise.all(monthArt(EXP_ART.reach).map((svg) => new Promise((ok) => {
+const loadArts = () => expArts ??= Promise.all(MONTH_ART.map((svg) => new Promise((ok) => {
   const img = new Image();
   img.onload = () => ok(img);
   img.onerror = () => ok(null);   // the page is still complete without it
   const size = `xmlns="http://www.w3.org/2000/svg" width="${EXP_ART.w * 2}" height="${EXP_ART.h * 2}"`;
   img.src = "data:image/svg+xml," + encodeURIComponent(
-    svg.replace(/^<svg viewBox="[^"]*"/, `<svg ${size} viewBox="${-EXP_ART.reach} 8 ${EXP_ART.w} ${EXP_ART.h}"`));
+    svg.replace(/^<svg viewBox="[^"]*"/, `<svg ${size} viewBox="${EXP_ART.x} 8 ${EXP_ART.w} ${EXP_ART.h}"`));
 }))).then((list) => (loadArts.done = list));
 
-// Month m's picture, standing on the bottom of the given box.
+// Month m's picture, in the bottom left corner of the given box.
 function expPicture(ctx, m, x, y, w, h) {
   const img = loadArts.done?.[m], k = Math.min(h / EXP_ART.h, w / EXP_ART.main);
   if (!img) return;
@@ -219,7 +219,7 @@ function expPicture(ctx, m, x, y, w, h) {
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
-  ctx.drawImage(img, x + w / 2 - EXP_ART.w * k / 2, y + h - EXP_ART.h * k, EXP_ART.w * k, EXP_ART.h * k);
+  ctx.drawImage(img, x + EXP_ART.x * k, y + h - EXP_ART.h * k, EXP_ART.w * k, EXP_ART.h * k);
   ctx.restore();
 }
 

@@ -212,7 +212,7 @@ Người dùng hỏi bằng ngôn ngữ tự nhiên về lịch của mình, ví
 Bấm nút bảng màu trên thanh dọc bên trái (hoặc phím `G`) để đổi qua lại giữa hai giao diện:
 
 - **Xanh** (mặc định): nền lá xanh, 12 thẻ tháng; mỗi việc là một ô tô theo màu danh mục.
-- **Poster**: nét viền đen, màu phẳng, mỗi tháng là một thẻ có hình minh hoạ ở cuối; danh mục của việc là ô màu ở cuối dòng.
+- **Poster**: nét viền đen, màu phẳng, mỗi tháng là một thẻ có hình minh hoạ nhỏ ở góc dưới bên trái; danh mục của việc là ô màu ở cuối dòng.
 
 Hai chế độ có cùng chức năng và dữ liệu. Lựa chọn được ghi nhớ trên từng trình duyệt. File export theo giao diện đang dùng (xem 4.6).
 
